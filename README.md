@@ -73,3 +73,7 @@ Cài đặt > Màn hình > Độ phân giải màn hình > QHD+.
 | Lỗi khác | Xem `logs\app.log`, `logs\s25ultra.log`, `logs\xiaomipad.log` |
 
 Bản dòng lệnh cũ cho S25 Ultra vẫn dùng được: `python s25_mirror.py --help`.
+
+## Giấy phép
+
+Mã nguồn dùng giấy phép [MIT](LICENSE). scrcpy là dự án riêng, dùng giấy phép Apache 2.0, được tải từ trang chính thức và không nằm trong kho này.
