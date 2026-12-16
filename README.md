@@ -67,7 +67,7 @@ Mặc định tắt. Mở game trên máy rồi bấm nút **tay cầm** trên t
 
 1. **Cài nút:** hình game mờ đi và hiện các nút. Kéo từng nút tới đúng chỗ của nó trong game. Bấm vào nút rồi bấm phím
    để đổi phím, bấm × để xoá, **Thêm nút** để thêm. Lăn chuột trên cần WASD để chỉnh cỡ, trên vùng xoay để chỉnh độ nhạy.
-2. **Chơi:** bấm **Chơi** hoặc F8. Phím \` (trên Tab) đổi giữa con trỏ (bấm menu, sảnh) và xoay góc nhìn bằng chuột.
+2. **Chơi:** bấm **Chơi** hoặc F8. Phím Ctrl khoá chuột để xoay góc nhìn, bấm lần nữa để hiện con trỏ (bấm menu, sảnh).
    F8 hoặc Esc quay lại cài nút. Chuyển sang cửa sổ khác thì tự dừng.
 
 Mỗi game trên mỗi máy nhớ một bố cục riêng. PUBG Mobile có sẵn bộ nút, vị trí chỉ là gợi ý nên cần kéo lại cho khớp.

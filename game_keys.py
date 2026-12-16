@@ -28,7 +28,7 @@ import win_native as win
 DOWN, UP, MOVE = 0, 1, 2
 REMOTE_JAR = "/data/local/tmp/chieu-man-hinh-server.jar"
 FOCUS = "dumpsys window | grep -E 'mDisplayId=|mCurrentFocus=|cur=[0-9]'"
-VK_LBUTTON, VK_RBUTTON, VK_ESC, VK_F8, VK_CURSOR = 1, 2, 27, 0x77, 192  # VK_CURSOR: phím ` trên Tab
+VK_LBUTTON, VK_RBUTTON, VK_ESC, VK_F8, VK_CURSOR = 1, 2, 27, 0x77, 17  # VK_CURSOR: Ctrl, khoá/thả chuột
 LOOK_RANGE = 0.16, 0.28  # ngón xoay góc nhìn được kéo xa điểm giữa chừng này (tỉ lệ ngang, dọc)
 W, A, S, D = 0x57, 0x41, 0x53, 0x44
 
@@ -36,7 +36,7 @@ VK_NAMES = {
     1: "Chuột trái", 2: "Chuột phải", 4: "Chuột giữa", 8: "Backspace", 9: "Tab",
     13: "Enter", 16: "Shift", 17: "Ctrl", 20: "Caps", 32: "Space", 33: "PgUp", 34: "PgDn", 35: "End", 36: "Home",
     37: "←", 38: "↑", 39: "→", 40: "↓", 45: "Insert", 46: "Delete", 186: ";", 187: "=", 188: ",", 189: "-",
-    190: ".", 191: "/", 219: "[", 220: "\\", 221: "]", 222: "'",
+    190: ".", 191: "/", 192: "`", 219: "[", 220: "\\", 221: "]", 222: "'",
 }
 RESERVED = {W, A, S, D, 18, 91, 92, 121, VK_ESC, VK_F8, VK_CURSOR}  # WASD, Alt, Windows, F10 và phím của app
 

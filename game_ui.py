@@ -29,9 +29,9 @@ HINTS = {
             "Lăn chuột trên cần WASD để chỉnh cỡ, trên vùng xoay để chỉnh độ nhạy.\n"
             "Game có thể khoá tài khoản khi phát hiện phím chuột, nên thử bằng tài khoản phụ.",
     "wait": "Bấm phím muốn gán cho nút này. Muốn gán chuột thì bấm chuột ngay trên nút. Esc để thôi.",
-    "reserved": "Phím này app đang dùng riêng (WASD, Alt, Esc, F8, F10, phím `). Chọn phím khác.",
+    "reserved": "Phím này app đang dùng riêng (WASD, Ctrl, Alt, Esc, F8, F10). Chọn phím khác.",
     "play": "F8 hoặc Esc: quay lại cài nút",
-    "play_look": "F8 hoặc Esc: quay lại cài nút.   Phím ` (trên Tab): đổi giữa con trỏ và xoay góc nhìn.",
+    "play_look": "F8 hoặc Esc: quay lại cài nút.   Ctrl: khoá chuột để xoay góc nhìn, bấm lần nữa để hiện con trỏ.",
 }
 
 
@@ -264,6 +264,9 @@ class GameMode:
             self.package = package or self.package
             saved = self.dev.cfg["games"].get(self.package)
             self.layout = copy.deepcopy(saved) if saved is not None else gk.default_layout(self.package)
+            for item in self.layout:
+                if item.get("vk") in gk.RESERVED:
+                    item["vk"] = 0  # bố cục lưu từ bản cũ có thể dùng phím mà app vừa giữ riêng
             self.edit()
 
     # ---- lệnh
