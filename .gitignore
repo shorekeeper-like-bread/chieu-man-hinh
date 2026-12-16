@@ -1,0 +1,9 @@
+# Dữ liệu riêng của máy: mã thiết bị, địa chỉ Wi-Fi, nhật ký
+mirror_config.json
+s25_config.json
+logs/
+HANDOFF.md
+# scrcpy + adb, app tự tải
+tools/
+__pycache__/
+tests/out/
