@@ -23,6 +23,7 @@ class FakeAdb(core.Adb):
         if a[0]=="disconnect": self.state.pop(a[1],None)
         return 0,""
 core.Adb=FakeAdb
+core.find_tools=lambda *a,**k: core.Tools("scrcpy","adb",(5,0,1))  # test chạy được khi chưa tải scrcpy
 real=me.build_command
 def fake_cmd(scr,dev,info,opts,work):
     c=real(scr,dev,info,opts,work); real.last=c
