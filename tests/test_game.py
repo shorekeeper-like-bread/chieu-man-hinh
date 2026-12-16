@@ -1,0 +1,93 @@
+"""Chế độ chơi game: phím/chuột -> điểm chạm (phím giả lập), rồi cả giao diện cài nút với thiết bị giả."""
+from harness import *
+import game_keys as gk
+win.enable_dpi_awareness(); bad=0
+def check(n,c,extra=""):
+    global bad; print(("PASS " if c else "FAIL ")+n,extra); bad+=not c
+
+# ---- 1. đọc màn hình chính, không nhầm màn hình phụ của scrcpy
+out="""  Display: mDisplayId=5\n    init=1x1 cur=2136x3200 app\n  mCurrentFocus=null\n  mImeWindow=null  Display: mDisplayId=0 (organized)
+    init=2136x3200 cur=3200x2136 app=3200x2136\n  mCurrentFocus=Window{a93 u0 com.vng.pubgmobile/com.x.Main}\n  Display: mDisplayId=96\n    cur=1x2 a\n  mCurrentFocus=Window{f u0 com.b/c}"""
+check("man hinh chinh",gk.parse_focus(out)==("com.vng.pubgmobile",[3200,2136]),gk.parse_focus(out))
+check("khong co du lieu",gk.parse_focus("")==("",None))
+
+# ---- 2. Player
+class Link:
+    alive,denied,serial=True,False,"XMPAD"
+    def __init__(s,*a): s.log=[]; s.closed=False
+    def open(s): return True
+    def close(s): s.closed=True; s.alive=False
+    def touch(s,a,f,x,y,size): s.log.append((a,f,round(x),round(y)))
+K=set(); CUR_=[500,300]
+gk.Player.key_state=staticmethod(lambda vk:0x8000 if vk in K else 0)
+gk.Player.cursor=staticmethod(lambda:tuple(CUR_))
+gk.Player.set_cursor=staticmethod(lambda x,y:CUR_.__setitem__(slice(None),[x,y]))
+P,L,T=gk.Player,Link(),[0.0]
+lay=[{"type":"move","x":.2,"y":.7,"r":.1},{"type":"look","x":.6,"y":.4,"sens":50},{"type":"tap","vk":32,"x":.9,"y":.6},{"type":"tap","vk":1,"x":.8,"y":.5}]
+p=P(L,lay,[2000,1000],win.Rect(0,0,1000,500),1); p.prepare()
+def run(n=1):
+    for _ in range(n): T[0]+=.004; p.tick(T[0])
+K|={gk.W,32}; run(30)
+check("hai ngon cung luc",{P.MOVE_FINGER,P.FIRST_TAP}<=set(p.fingers) and (0,P.FIRST_TAP,1800,600) in L.log)
+check("can day len het co",p.fingers[P.MOVE_FINGER]==(400,500),p.fingers[P.MOVE_FINGER])
+K.add(gk.D); run(30); x,y=p.fingers[P.MOVE_FINGER]; check("di cheo: khong ra ngoai vong",abs(((x-400)**2+(y-700)**2)**.5-200)<3)
+K.clear(); run(12); check("tha phim: nhac het ngon",not p.fingers and L.log[-1][0]==gk.UP)
+K.add(1); run(); check("chuot trai = nut Ban",(0,P.FIRST_TAP+1,1600,500) in L.log); K.clear(); run(12)
+L.log.clear(); CUR_[0]+=20; run(2); check("re chuot: cham giua vung roi keo 40 diem",L.log==[(0,2,1200,400),(2,2,1240,400)],L.log)
+check("con tro ve giua",CUR_==[500,250])
+for _ in range(20): CUR_[0]+=20; run()
+check("het cho keo: nhac len dat lai",sum(a==gk.UP for a,f,*_ in L.log)>=1 and max(x for _,_,x,_ in L.log)<=1200+320+41)
+run(60); check("dung chuot: nhac ngon",not p.fingers)
+K.add(gk.VK_CURSOR); run(3); K.clear(); run(); check("phim ` hien con tro",p.free)
+L.log.clear(); CUR_[:]=[100,50]; K.add(1); run(); check("bam tai con tro",L.log==[(0,3,200,100)],L.log); K.clear(); run()
+K.add(32); q=P(L,lay,[2000,1000],win.Rect(0,0,1000,500),1); q.prepare(); q.tick(1); check("phim giu tu truoc khong bi bam",not q.fingers); K.clear()
+K.add(gk.VK_F8); run(); check("F8 dung choi",p.stop.is_set()); K.clear()
+
+# ---- 3. giao diện
+import mirror_app as ma, game_ui
+gk.TouchLink=Link; FOC="mDisplayId=0 \n cur=3200x2136\n mCurrentFocus=Window{a u0 com.vng.pubgmobile/x}"
+shell0=FakeAdb.run
+def run_(self,*a,serial=None,timeout=15): return (0,FOC) if a[0]=="shell" and a[1]==gk.FOCUS else shell0(self,*a,serial=serial,timeout=timeout)
+FakeAdb.run=run_; FakeAdb.state["XMPAD"]="device"
+app=ma.App(me.Engine(store("game.json"))); R=app.root; e=app.engine; d=e.devs["xiaomipad"]
+R.report_callback_exception=lambda *x:(__import__("traceback").print_exception(*x),check("loi giao dien",False))
+def pump(f=None,t=10):
+    end=time.time()+t
+    while time.time()<end:
+        R.update(); time.sleep(.005)
+        if f and f(): return True
+    return False
+pump(lambda:e.adb and d.links); e.connect(d); pump(lambda:d.state==me.READY); e.start_mirror(d); pump(lambda:"xiaomipad" in app.bars); pump(t=1.2)
+b=app.bars["xiaomipad"]; check("mac dinh tat",b.game is None)
+def shot(name):
+    if os.environ.get("SHOT"):  # thư mục chứa shot.py, chỉ dùng khi cần xem giao diện
+        sys.path.insert(0,os.environ["SHOT"]); import shot as sh
+        pump(t=.4); sh.compose(None,g.setup.hwnd,g.panel.hwnd if g.hint else 0,os.path.join(OUT,name),float(g.setup.attributes("-alpha")))
+b._game(); g=b.game; check("bat: vao man cai nut",pump(lambda:g.state=="edit",5) and g.package=="com.vng.pubgmobile"); pump(t=.4)
+s=g.setup; r=s.rect; c=win.client_rect(d.hwnd); check("lop phu trung khit hinh",win.frame_rect(s.hwnd)[:]==c[:],(win.frame_rect(s.hwnd),c)); shot("g1.png")
+check("chua sua thi chua luu",d.cfg["games"]=={})
+class E: pass
+def ev(x,y,**k): o=E(); o.x,o.y=int(x),int(y); o.__dict__.update(k); return o
+space=next(i for i in g.layout if i.get("vk")==32); x0,y0=space["x"]*r.w,space["y"]*r.h
+s._press(ev(x0,y0)); s._motion(ev(x0-100,y0-50)); s._release(ev(x0-100,y0-50)); check("keo nut",abs(space["x"]*r.w-(x0-100))<2 and d.cfg["games"]["com.vng.pubgmobile"])
+n=len(g.layout); g.add_tap(); shot("g2.png"); check("them nut, cho phim",len(g.layout)==n+1 and s.waiting)
+s._key(ev(0,0,keycode=gk.W)); check("phim dung rieng bi tu choi",s.waiting and g.hint=="reserved")
+s._key(ev(0,0,keycode=32)); check("gan Space, nut cu nha phim",g.layout[-1]["vk"]==32 and space["vk"]==0 and not s.waiting)
+it=g.layout[-1]; s._press(ev(it["x"]*r.w,it["y"]*r.h)); s._release(ev(0,0)); s._press(ev(it["x"]*r.w,it["y"]*r.h)); check("gan chuot trai",it["vk"]==1 and not s.waiting)
+s.select(it); bx,by=s._badge(it); s._press(ev(bx,by)); check("nut x xoa",it not in g.layout)
+g.toggle_item("look"); check("bo xoay chuot",not g._item("look")); g.toggle_item("look"); check("them lai",bool(g._item("look")))
+if not pump(lambda:win.foreground_window()==s.hwnd,2):
+    print("(Windows khong dua lop phu len truoc vi dang dung cua so khac: gia lap phan nay)"); gk.Player.active=staticmethod(lambda h:True)
+g.play(); check("vao choi, con tro hien",g.state=="play" and g.player.free); shot("g3.png"); pump(t=.2)
+K.add(49); pump(t=.1); K.clear(); pump(t=.1); check("phim 1 cham vao may",any(a==0 for a,*_ in g.link.log),g.link.log[:2])
+K.add(gk.VK_CURSOR); pump(t=.1); K.clear(); pump(t=.1); check("khoa chuot: an con tro",s.cv["cursor"]=="none")
+K.add(gk.VK_F8); pump(lambda:g.state=="edit",2); K.clear(); check("F8 ve cai nut",g.state=="edit" and s.cv["cursor"]=="arrow")
+FOC=FOC.replace("com.vng.pubgmobile","com.game.khac"); g.play(); pump(lambda:g.package=="com.game.khac",3); check("doi ung dung: bo cuc rieng",g.package=="com.game.khac" and g.state=="edit" and len(g.layout)==2)
+FOC=FOC.replace("com.game.khac","com.vng.pubgmobile")
+open(os.path.join(OUT,"rotate"),"w").close(); FOC=FOC.replace("3200x2136","2136x3200"); check("xoay may: lay lai kich thuoc",pump(lambda:g.size==[2136,3200],4)); pump(t=1); check("lop phu theo cua so",win.frame_rect(s.hwnd)[:]==win.client_rect(d.hwnd)[:])
+g.link.alive=False; g.play(); check("mat ket noi: bao loi",g.state=="failed"); pump(t=.2)
+FOC=FOC.replace("2136x3200","3200x2136")
+link=g.link; b._game(); pump(t=.3); check("tat: khong con lop phu, kenh dong",b.game is None and link.closed and not win.is_window(s.hwnd))
+e.store.save(); check("luu bo cuc ra dia","com.vng.pubgmobile" in me.Store(e.store.path).devices["xiaomipad"]["games"])
+b._game(); pump(lambda:b.game.state=="edit",5); check("bat lai: dung bo cuc da luu",len(b.game.layout)==len(d.cfg["games"]["com.vng.pubgmobile"]))
+app.quit(); print("FAILED" if bad else "ALL OK")

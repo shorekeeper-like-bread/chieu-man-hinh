@@ -16,7 +16,7 @@ có âm lượng riêng trên laptop. Bên dưới dùng [scrcpy](https://github
 3. Bấm **Chiếu màn hình**.
 
 Thanh dọc bám cạnh cửa sổ chiếu có: âm lượng, tắt tiếng, Quay lại, Màn hình chính, Ứng dụng gần đây, xoay,
-toàn màn hình, tắt màn hình máy, dừng chiếu. Khi toàn màn hình, đưa chuột sát mép phải để hiện thanh này.
+toàn màn hình, tắt màn hình máy, chơi game, dừng chiếu. Khi toàn màn hình, đưa chuột sát mép phải để hiện thanh này.
 
 ## Chuẩn bị máy (làm một lần)
 
@@ -60,6 +60,27 @@ Cài đặt > Màn hình > Độ phân giải màn hình > QHD+.
 - Chuột trái: chạm, giữ và kéo để vuốt. Lăn chuột: cuộn. Chuột phải: Quay lại. Chuột giữa: Màn hình chính.
 - Bấm vào ô nhập trên máy rồi gõ bằng bàn phím laptop. Ctrl+V dán nội dung vừa copy ở laptop.
 - **Tiếng Việt:** Unikey/EVKey không gửi được chữ có dấu vào cửa sổ chiếu. Gõ ở laptop, copy, rồi Ctrl+V.
+
+## Chơi game bằng phím và chuột
+
+Mặc định tắt. Mở game trên máy rồi bấm nút **tay cầm** trên thanh dọc để bật, bấm lần nữa để tắt.
+
+1. **Cài nút:** hình game mờ đi và hiện các nút. Kéo từng nút tới đúng chỗ của nó trong game. Bấm vào nút rồi bấm phím
+   để đổi phím, bấm × để xoá, **Thêm nút** để thêm. Lăn chuột trên cần WASD để chỉnh cỡ, trên vùng xoay để chỉnh độ nhạy.
+2. **Chơi:** bấm **Chơi** hoặc F8. Phím \` (trên Tab) đổi giữa con trỏ (bấm menu, sảnh) và xoay góc nhìn bằng chuột.
+   F8 hoặc Esc quay lại cài nút. Chuyển sang cửa sổ khác thì tự dừng.
+
+Mỗi game trên mỗi máy nhớ một bố cục riêng. PUBG Mobile có sẵn bộ nút, vị trí chỉ là gợi ý nên cần kéo lại cho khớp.
+Một phím là một cú chạm: không có tự ngắm, tự ghìm tâm hay bắn tự động.
+
+**Rủi ro khoá tài khoản:** game có thể coi phím chuột trên điện thoại, máy tính bảng là thiết bị trái phép. App không che giấu
+việc này và không bảo đảm an toàn cho tài khoản. Nên thử bằng tài khoản phụ.
+
+## Độ trễ
+
+App đặt sẵn bộ mã hoá ở chế độ trễ thấp. Đo trên Xiaomi Pad 8 qua USB ở 3200 x 2136 khi hình chuyển động liên tục, trễ từ lúc
+máy vẽ tới lúc laptop nhận là khoảng 24 ms (trước đó khoảng 186 ms), chưa tính thời gian giải mã và hiển thị trên laptop.
+Muốn nhanh nữa: dùng cáp USB thay cho Wi-Fi và chọn 1920 px (khoảng 14 ms).
 
 ## Sự cố
 

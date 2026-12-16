@@ -166,6 +166,18 @@ def foreground_window() -> int:
     return user32.GetForegroundWindow() or 0
 
 
+def raise_window(hwnd: int) -> None:
+    """Đưa cửa sổ lên trên các cửa sổ khác mà không chuyển tiêu điểm bàn phím."""
+    user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)  # NOSIZE | NOMOVE | NOACTIVATE
+
+
+def no_ime(hwnd: int) -> None:
+    """Tắt bộ gõ cho một cửa sổ, để phím bấm tới thẳng."""
+    imm32 = ctypes.WinDLL("imm32")
+    imm32.ImmAssociateContext.argtypes = [wintypes.HWND, wintypes.HANDLE]
+    imm32.ImmAssociateContext(hwnd, None)
+
+
 def close_window(hwnd: int) -> None:
     user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE
 

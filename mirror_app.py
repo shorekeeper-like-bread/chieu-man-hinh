@@ -13,6 +13,7 @@ import sys
 import tkinter as tk
 import traceback
 
+import game_ui
 import mirror_engine as me
 import ui_kit as ui
 import win_native as win
@@ -248,7 +249,11 @@ class ControlBar(tk.Toplevel):
         self._button(box, "full", "Toàn màn hình (Alt+F)", lambda: self._key("f"))
         self.dark = self._button(box, "dark", "", self._dark)
         self._gap(box)
+        self.game = None  # chế độ chơi game, chỉ tồn tại khi người dùng bật
+        self.game_button = self._button(box, "game", "", self._game)
+        self._gap(box)
         self._button(box, "close", "Dừng chiếu", lambda: app.engine.stop_mirror(dev))
+        self._show_game()
         self.update_idletasks()
         self.banner = Banner(self, NOTICES["blocked"])
         self.hwnd = win.root_hwnd(self.winfo_id())
@@ -273,6 +278,23 @@ class ControlBar(tk.Toplevel):
         self.screen_dark = not self.screen_dark
         self.rev = -1
 
+    def _game(self):
+        if self.game:
+            self.game.close()
+            self.game = None
+        elif self.dev.hwnd:
+            self.game = game_ui.GameMode(self.app.engine, self.dev, self, self._game)
+        self._show_game()
+
+    def _show_game(self):
+        self.game_button.show(active=bool(self.game), tip="Tắt chế độ chơi game" if self.game
+                              else "Chơi game: cài nút và chơi bằng phím, chuột")
+
+    def destroy(self):
+        if self.game:
+            self._game()
+        super().destroy()
+
     def _mute(self):
         self.app.engine.update(self.dev, muted=not self.dev.cfg["muted"])
 
@@ -295,8 +317,11 @@ class ControlBar(tk.Toplevel):
         hwnd = self.dev.hwnd
         if not hwnd or not win.is_window(hwnd) or win.is_minimized(hwnd):
             self.banner.follow(None)
+            if self.game:
+                self.game.hide()
             return self.hide()
         self.banner.follow(hwnd if self.dev.blocked else None)
+        top = self.game.follow(hwnd) if self.game else hwnd
         frame, (screen, work) = win.frame_rect(hwnd), win.monitor_rects(hwnd)
         w, h = self.size
         if frame.w >= screen.w and frame.h >= screen.h:  # toàn màn hình: chỉ hiện khi chuột sát mép phải
@@ -319,7 +344,7 @@ class ControlBar(tk.Toplevel):
             self.deiconify()
             win.make_tool_window(self.hwnd)
         self.pos = (x, y)
-        win.place_above(self.hwnd, hwnd, x, y)
+        win.place_above(self.hwnd, top, x, y)
 
     def hide(self):
         if self.pos:
@@ -508,6 +533,8 @@ class App:
     def quit(self):
         self.root.withdraw()
         for bar in self.bars.values():
+            if bar.game:
+                bar._game()
             bar.withdraw()
         self.root.update()
         self.engine.shutdown()

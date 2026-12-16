@@ -38,7 +38,7 @@ XIAOMI = ("xiaomi", "redmi", "poco")
 DEFAULTS = {
     "hw": None, "name": "", "kind": "phone", "brand": "", "model": "", "android": "", "sdk": 0,
     "size": None, "addresses": [], "volume": 80, "muted": False, "quality": "native",
-    "always_audio": True, "screen_off": False, "windows": {},
+    "always_audio": True, "screen_off": False, "windows": {}, "games": {},
 }
 SEEDS = {  # hai thiết bị của người dùng, có sẵn thẻ ngay lần mở đầu tiên
     "s25ultra": {"name": "Galaxy S25 Ultra", "kind": "phone", "brand": "samsung", "size": [1440, 3120]},
@@ -172,6 +172,13 @@ def build_command(scrcpy: str, dev: Dev, info: dict, opts: dict, work: win.Rect)
         f"--max-fps={120 if usb else 60}", f"--keyboard={opts['keyboard']}",
         f"--audio-source={opts['audio']}", "--keep-active", "--disable-screensaver", "--no-terminal-title",
     ]
+    if opts.get("low_latency"):
+        # Bộ mã hoá của máy mặc định chạy thong thả nên hình chuyển động nhanh bị dồn khung. Đo trên Xiaomi Pad 8
+        # (USB, 3200x2136): trễ từ lúc máy vẽ tới lúc laptop nhận giảm từ 186 ms còn 24 ms.
+        # Đừng thêm frame-rate=120: pad từ chối ở độ phân giải gốc và scrcpy tự hạ xuống 2560.
+        cmd.append("--video-codec-options=operating-rate=240,vendor.qti-ext-enc-low-latency.enable=1")
+    if usb:
+        cmd.append("--audio-buffer=30")  # mặc định 50 ms; Wi-Fi giữ mặc định để tiếng không bị rè
     if max_size:
         cmd.append(f"--max-size={max_size}")
     if cfg["screen_off"]:
@@ -432,7 +439,7 @@ class Engine:
 
     def _mirror_loop(self, dev: Dev) -> None:
         win.com_init()
-        opts = {"codec": "h265", "keyboard": "uhid", "audio": "playback"}
+        opts = {"codec": "h265", "keyboard": "uhid", "audio": "playback", "low_latency": True}
         tries = 0
         while not dev.cancel.is_set():
             info = parse_probe(self.adb.shell(dev.link, PROBE)) or {}
@@ -456,7 +463,7 @@ class Engine:
                     continue
                 return
             tries += 1
-            if quick and tries <= 3 and self._fallback(opts, text):
+            if quick and tries <= 4 and self._fallback(opts, text):
                 continue
             errors = [line.split("ERROR:", 1)[1].strip() for line in log if "ERROR:" in line]
             dev.set(state=READY, hwnd=None, tone="error",
@@ -468,6 +475,8 @@ class Engine:
     def _fallback(opts: dict, text: str) -> bool:
         if opts["keyboard"] == "uhid" and "uhid" in text:
             opts["keyboard"] = "sdk"
+        elif opts.get("low_latency"):
+            opts["low_latency"] = False  # bộ mã hoá của máy không nhận tuỳ chọn trễ thấp
         elif opts["codec"] == "h265":
             opts["codec"] = "h264"
         elif opts["keyboard"] == "uhid":
