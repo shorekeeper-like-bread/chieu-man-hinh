@@ -26,12 +26,14 @@ HINTS = {
     "denied": "Máy đang chặn điều khiển. Bật “Gỡ lỗi USB (Cài đặt bảo mật)” trong Tuỳ chọn nhà phát triển rồi "
               "khởi động lại máy.",
     "edit": "Kéo nút tới đúng chỗ trên hình. Bấm vào nút rồi bấm phím để đổi phím, bấm × để xoá.\n"
-            "Lăn chuột trên cần WASD để chỉnh cỡ, trên vùng xoay để chỉnh độ nhạy.\n"
+            "Lăn chuột trên cần WASD để chỉnh cỡ.\n"
             "Game có thể khoá tài khoản khi phát hiện phím chuột, nên thử bằng tài khoản phụ.",
     "wait": "Bấm phím muốn gán cho nút này. Muốn gán chuột thì bấm chuột ngay trên nút. Esc để thôi.",
-    "reserved": "Phím này app đang dùng riêng (WASD, Ctrl, Alt, Esc, F8, F10). Chọn phím khác.",
+    "reserved": "Phím này app đang dùng riêng (WASD, Ctrl, Alt, Esc, F8, F10, phím - và =). Chọn phím khác.",
     "play": "F8 hoặc Esc: quay lại cài nút",
-    "play_look": "F8 hoặc Esc: quay lại cài nút.   Ctrl: khoá chuột để xoay góc nhìn, bấm lần nữa để hiện con trỏ.",
+    "play_look": "F8 hoặc Esc: quay lại cài nút.   Ctrl: khoá chuột để xoay góc nhìn, bấm lần nữa để hiện con trỏ.\n"
+                 "Phím - và =: giảm, tăng độ nhạy chuột.",
+    "sens": "Độ nhạy chuột: {sens}",
 }
 
 
@@ -152,7 +154,7 @@ class Setup(tk.Toplevel):
         if item and item["type"] == "move":
             item["r"] = round(max(.03, min(.2, item["r"] + step * .005)), 4)
         elif item and item["type"] == "look":
-            item["sens"] = max(10, min(300, item["sens"] + step * 5))
+            item["sens"] = gk.step_sens(item["sens"], step)
         else:
             return
         self.game.changed()
@@ -198,6 +200,12 @@ class Panel(tk.Toplevel):
         self.move = self._button("Thêm cần WASD", lambda: game.toggle_item("move"))
         self.look = self._button("Thêm xoay bằng chuột", lambda: game.toggle_item("look"))
         self._button("Tắt", game.turn_off)
+        self.sens = tk.Frame(box, bg=C["card"])
+        tk.Label(self.sens, text="Độ nhạy chuột", bg=C["card"], fg=C["ink"], font=ui.font(10)).pack(side="left")
+        self.slider = ui.Slider(self.sens, px(300), lambda v: game.set_sens(2 * v), wheel=True, focusable=False)
+        self.slider.pack(side="left", padx=px(8))
+        self.number = tk.Label(self.sens, bg=C["card"], fg=C["ink"], font=ui.font(10, "bold"), width=4, anchor="w")
+        self.number.pack(side="left")
         self.text = tk.Label(box, bg=C["card"], fg=C["ink"], font=ui.font(10), justify="left", wraplength=px(600))
         self.text.pack(side="bottom", anchor="w")
         self.update_idletasks()
@@ -209,13 +217,20 @@ class Panel(tk.Toplevel):
         b.pack(side="left", padx=(0, px(8)))
         return b
 
-    def show(self, text, buttons):
+    def show(self, text, buttons, sens=None):
         self.text.configure(text=text)
-        if buttons:
-            self.row.pack(side="top", anchor="w", pady=(0, px(8)))
-        else:
-            self.row.pack_forget()
+        for part, on in ((self.row, buttons), (self.sens, buttons and sens is not None)):
+            if on:
+                part.pack(side="top", anchor="w", pady=(0, px(8)))
+            else:
+                part.pack_forget()
+        if sens is not None:
+            self.show_sens(sens)
         self.update_idletasks()
+
+    def show_sens(self, sens):
+        self.slider.set(min(100, round(sens / 2)))
+        self.number.configure(text=str(sens))
 
 
 class GameMode:
@@ -297,6 +312,7 @@ class GameMode:
         self.player = p = gk.Player(self.link, self.layout, self.size, rect, self.setup.hwnd)
         p.free = self.free or not p.look
         p.start()
+        self.sens = p.look and p.look["sens"]
         self.say("play_look" if p.look else "play")
         self.hide_hint = self.setup.after(5000, self._hide_hint)
         self._load_async()  # nếu máy đã chuyển sang ứng dụng khác thì lấy bố cục của ứng dụng đó
@@ -329,10 +345,31 @@ class GameMode:
         self.changed()
         self.setup.select(None)
 
-    def changed(self):
+    def save(self):
         self.dev.cfg["games"][self.package] = copy.deepcopy(self.layout)
         self.engine.store.dirty = True  # luồng quét ghi ra đĩa
+
+    def changed(self):
+        self.save()
         self.say("edit")
+
+    def set_sens(self, sens):
+        """Kéo thanh trượt ở màn cài nút."""
+        look = self._item("look")
+        if look and self.state == "edit":
+            look["sens"] = max(gk.SENS_MIN, sens)
+            self.save()
+            self.panel.show_sens(look["sens"])
+            self.setup.draw()
+
+    def _keep_sens(self) -> bool:
+        """Người chơi vừa bấm phím chỉnh độ nhạy: lưu lại. Trả về True nếu có đổi."""
+        look = self.player.look
+        if not look or look["sens"] == self.sens:
+            return False
+        self.sens = look["sens"]
+        self.save()
+        return True
 
     def focus(self):
         if self.dev.hwnd:
@@ -348,7 +385,9 @@ class GameMode:
         p = self.panel
         p.move.configure_text("Bỏ cần WASD" if self._item("move") else "Thêm cần WASD")
         p.look.configure_text("Bỏ xoay bằng chuột" if self._item("look") else "Thêm xoay bằng chuột")
-        p.show(HINTS[hint], self.state == "edit")
+        look = self._item("look")
+        sens = look and look["sens"]
+        p.show(HINTS[hint].format(sens=sens), self.state == "edit", sens)
 
     def _hide_hint(self):
         self.hide_hint, self.hint = None, None
@@ -362,6 +401,7 @@ class GameMode:
             self.free = self.player.free
             self.player.stop.set()
             self.player.thread.join(1)
+            self._keep_sens()
             self.player = None
             self.f8 = True  # phím F8 có thể còn đang giữ, chờ thả ra đã
 
@@ -393,6 +433,9 @@ class GameMode:
             cursor = "arrow" if self.player.free else "none"
             if self.setup.cv["cursor"] != cursor:
                 self.setup.cv.configure(cursor=cursor)
+            if self._keep_sens():
+                self.say("sens")
+                self.hide_hint = self.setup.after(1500, self._hide_hint)
         down = bool(win.user32.GetAsyncKeyState(gk.VK_F8) & 0x8000)
         if down and not self.f8 and self.state == "edit" and win.foreground_window() in (self.setup.hwnd, hwnd):
             self.play()

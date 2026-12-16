@@ -66,11 +66,13 @@ Cài đặt > Màn hình > Độ phân giải màn hình > QHD+.
 Mặc định tắt. Mở game trên máy rồi bấm nút **tay cầm** trên thanh dọc để bật, bấm lần nữa để tắt.
 
 1. **Cài nút:** hình game mờ đi và hiện các nút. Kéo từng nút tới đúng chỗ của nó trong game. Bấm vào nút rồi bấm phím
-   để đổi phím, bấm × để xoá, **Thêm nút** để thêm. Lăn chuột trên cần WASD để chỉnh cỡ, trên vùng xoay để chỉnh độ nhạy.
+   để đổi phím, bấm × để xoá, **Thêm nút** để thêm. Lăn chuột trên cần WASD để chỉnh cỡ.
 2. **Chơi:** bấm **Chơi** hoặc F8. Phím Ctrl khoá chuột để xoay góc nhìn, bấm lần nữa để hiện con trỏ (bấm menu, sảnh).
    F8 hoặc Esc quay lại cài nút. Chuyển sang cửa sổ khác thì tự dừng.
+3. **Độ nhạy chuột:** kéo thanh **Độ nhạy chuột** ở màn cài nút, hoặc bấm phím `-` / `=` ngay trong lúc chơi để giảm / tăng
+   khoảng 10% mỗi lần. Mức từ 2 tới 200, mặc định 50 là ngón tay đi đúng bằng quãng đường của chuột.
 
-Mỗi game trên mỗi máy nhớ một bố cục riêng. PUBG Mobile có sẵn bộ nút, vị trí chỉ là gợi ý nên cần kéo lại cho khớp.
+Mỗi game trên mỗi máy nhớ một bố cục và độ nhạy riêng. PUBG Mobile có sẵn bộ nút, vị trí chỉ là gợi ý nên cần kéo lại cho khớp.
 Một phím là một cú chạm: không có tự ngắm, tự ghìm tâm hay bắn tự động.
 
 **Rủi ro khoá tài khoản:** game có thể coi phím chuột trên điện thoại, máy tính bảng là thiết bị trái phép. App không che giấu

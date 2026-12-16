@@ -29,6 +29,8 @@ DOWN, UP, MOVE = 0, 1, 2
 REMOTE_JAR = "/data/local/tmp/chieu-man-hinh-server.jar"
 FOCUS = "dumpsys window | grep -E 'mDisplayId=|mCurrentFocus=|cur=[0-9]'"
 VK_LBUTTON, VK_RBUTTON, VK_ESC, VK_F8, VK_CURSOR = 1, 2, 27, 0x77, 17  # VK_CURSOR: Ctrl, khoá/thả chuột
+VK_LESS, VK_MORE = 189, 187  # phím - và =, chỉnh độ nhạy chuột trong lúc chơi
+SENS_MIN, SENS_MAX = 2, 200  # 50: ngón tay trên hình đi đúng bằng quãng đường của chuột
 LOOK_RANGE = 0.16, 0.28  # ngón xoay góc nhìn được kéo xa điểm giữa chừng này (tỉ lệ ngang, dọc)
 W, A, S, D = 0x57, 0x41, 0x53, 0x44
 
@@ -38,7 +40,7 @@ VK_NAMES = {
     37: "←", 38: "↑", 39: "→", 40: "↓", 45: "Insert", 46: "Delete", 186: ";", 187: "=", 188: ",", 189: "-",
     190: ".", 191: "/", 192: "`", 219: "[", 220: "\\", 221: "]", 222: "'",
 }
-RESERVED = {W, A, S, D, 18, 91, 92, 121, VK_ESC, VK_F8, VK_CURSOR}  # WASD, Alt, Windows, F10 và phím của app
+RESERVED = {W, A, S, D, 18, 91, 92, 121, VK_ESC, VK_F8, VK_CURSOR, VK_LESS, VK_MORE}  # WASD, Alt, Windows, F10 và phím của app
 
 
 def key_name(vk: int) -> str:
@@ -49,6 +51,11 @@ def key_name(vk: int) -> str:
     if 0x60 <= vk <= 0x69:
         return f"Num {vk - 0x60}"
     return f"F{vk - 0x6F}" if 0x70 <= vk <= 0x7B else f"Phím {vk}"
+
+
+def step_sens(sens: int, step: int) -> int:
+    """Tăng/giảm khoảng 10% để mức thấp vẫn chỉnh được từng chút."""
+    return max(SENS_MIN, min(SENS_MAX, sens + step * max(1, round(sens / 10))))
 
 
 def default_layout(package: str) -> list:
@@ -165,7 +172,7 @@ class Player:
         self.fingers: dict = {}     # ngón đang chạm -> (x, y) theo điểm ảnh của máy
         self.since: dict = {}       # ngón -> lúc chạm xuống
         self.ignore: set = set()    # phím đang giữ từ trước khi bắt đầu
-        self.toggled = False
+        self.toggled = self.adjusted = False
         self.moved_at = 0.0
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self._run, daemon=True)
@@ -177,7 +184,8 @@ class Player:
     active = staticmethod(lambda hwnd: win.foreground_window() == hwnd)
 
     def prepare(self) -> None:
-        keys = {i["vk"] for i in self.taps} | {W, A, S, D, VK_CURSOR, VK_LBUTTON, VK_ESC, VK_F8}
+        keys = {i["vk"] for i in self.taps} | {W, A, S, D, VK_CURSOR, VK_LBUTTON, VK_ESC, VK_F8,
+                                                VK_LESS, VK_MORE}
         self.ignore = {vk for vk in keys if self.key_state(vk) & 0x8000}  # lần đọc này cũng xoá các lần bấm cũ
         self._center()
 
@@ -211,6 +219,10 @@ class Player:
             self._lift(self.CURSOR_FINGER)
             self._center()
         self.toggled = toggle
+        step = any(self._pressed(VK_MORE)) - any(self._pressed(VK_LESS))
+        if step and not self.adjusted and self.look:
+            self.look["sens"] = step_sens(self.look["sens"], step)
+        self.adjusted = bool(step)
         if self.move:
             self._tick_move()
         for n, item in enumerate(self.taps):
@@ -274,7 +286,7 @@ class Player:
         if not at:
             return self._put(self.LOOK_FINGER, *home)  # đặt ngón xuống trước, lượt sau mới kéo (chưa trả con trỏ)
         self._center()
-        k = self.size[0] / max(1, self.rect.w) * self.look.get("sens", 50) / 50
+        k = self.size[0] / max(1, self.rect.w) * self.look["sens"] / 50
         x, y = at[0] + dx * k, at[1] + dy * k
         self._put(self.LOOK_FINGER, x, y)
         if abs(x - home[0]) > LOOK_RANGE[0] * self.size[0] or abs(y - home[1]) > LOOK_RANGE[1] * self.size[1]:
