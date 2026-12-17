@@ -192,6 +192,7 @@ class Panel(tk.Toplevel):
         super().__init__(parent, bg=C["card"])
         self.withdraw()
         self.overrideredirect(True)
+        self.game = game
         box = tk.Frame(self, bg=C["card"], padx=px(12), pady=px(10))
         box.pack()
         self.row = tk.Frame(box, bg=C["card"])
@@ -202,20 +203,49 @@ class Panel(tk.Toplevel):
         self._button("Tắt", game.turn_off)
         self.sens = tk.Frame(box, bg=C["card"])
         tk.Label(self.sens, text="Độ nhạy chuột", bg=C["card"], fg=C["ink"], font=ui.font(10)).pack(side="left")
-        self.slider = ui.Slider(self.sens, px(300), lambda v: game.set_sens(2 * v), wheel=True, focusable=False)
+        self.slider = ui.Slider(self.sens, px(300), lambda v: game.set_sens(max(gk.SENS_MIN, 2 * v)), wheel=True, focusable=False)
         self.slider.pack(side="left", padx=px(8))
-        self.number = tk.Label(self.sens, bg=C["card"], fg=C["ink"], font=ui.font(10, "bold"), width=4, anchor="w")
-        self.number.pack(side="left")
+        self._button("−", lambda: game.add_sens(-1), parent=self.sens, width=px(36))
+        edge = tk.Frame(self.sens, bg=C["line"], padx=1, pady=1)
+        edge.pack(side="left", padx=(0, px(8)))
+        digits = self.register(lambda s: s == "" or s.isascii() and s.isdigit() and len(s) <= 3)
+        self.number = n = tk.Entry(edge, bg=C["well"], fg=C["ink"], insertbackground=C["ink"], relief="flat", width=4,
+                                   justify="center", font=ui.font(11, "bold"), bd=px(5), validate="key",
+                                   validatecommand=(digits, "%P"))
+        n.pack()
+        self._button("+", lambda: game.add_sens(1), parent=self.sens, width=px(36))
+        n.bind("<Button-1>", self._type)
+        n.bind("<FocusIn>", lambda e: (edge.configure(bg=C["accent"]), n.after_idle(n.select_range, 0, "end")))
+        n.bind("<FocusOut>", lambda e: (edge.configure(bg=C["line"]), self.commit()))
+        n.bind("<Return>", lambda e: game.focus())
+        n.bind("<Escape>", lambda e: (n.delete(0, "end"), game.focus()))  # ô trống: trả về số cũ
+        n.bind("<Up>", lambda e: self._run(lambda: game.add_sens(1)))
+        n.bind("<Down>", lambda e: self._run(lambda: game.add_sens(-1)))
         self.text = tk.Label(box, bg=C["card"], fg=C["ink"], font=ui.font(10), justify="left", wraplength=px(600))
         self.text.pack(side="bottom", anchor="w")
         self.update_idletasks()
         self.hwnd = win.root_hwnd(self.winfo_id())
         win.make_tool_window(self.hwnd)
 
-    def _button(self, text, command, kind="plain"):
-        b = ui.Button(self.row, text, command, kind, focusable=False)
+    def _button(self, text, command, kind="plain", parent=None, width=None):
+        b = ui.Button(parent or self.row, text, lambda: self._run(command), kind, width, focusable=False)
         b.pack(side="left", padx=(0, px(8)))
         return b
+
+    def _run(self, command):
+        self.commit()  # số vừa gõ phải được nhận trước khi nút khác chạy
+        command()
+
+    def _type(self, _):
+        """Hộp lệnh không tự nhận bàn phím, bấm vào ô số thì phải lấy."""
+        if win.foreground_window() != self.hwnd:
+            win.user32.SetForegroundWindow(self.hwnd)
+            self.number.focus_force()
+
+    def commit(self):
+        """Nhận số đang gõ trong ô độ nhạy. Ô trống thì trả về số cũ."""
+        if not self.game.closed:
+            self.game.set_sens(int(self.number.get() or 0))
 
     def show(self, text, buttons, sens=None):
         self.text.configure(text=text)
@@ -230,7 +260,9 @@ class Panel(tk.Toplevel):
 
     def show_sens(self, sens):
         self.slider.set(min(100, round(sens / 2)))
-        self.number.configure(text=str(sens))
+        if self.number.get() != str(sens):
+            self.number.delete(0, "end")
+            self.number.insert(0, sens)
 
 
 class GameMode:
@@ -297,6 +329,7 @@ class GameMode:
         rect = self.setup.rect
         if self.state != "edit" or not rect:
             return
+        self.panel.commit()
         if not self.link.alive:
             self.state = "failed"
             return self.say("failed")
@@ -354,13 +387,20 @@ class GameMode:
         self.say("edit")
 
     def set_sens(self, sens):
-        """Kéo thanh trượt ở màn cài nút."""
+        """Thanh trượt hoặc ô số ở màn cài nút. 0: giữ số cũ."""
         look = self._item("look")
         if look and self.state == "edit":
-            look["sens"] = max(gk.SENS_MIN, sens)
-            self.save()
-            self.panel.show_sens(look["sens"])
-            self.setup.draw()
+            sens = max(gk.SENS_MIN, min(gk.SENS_MAX, sens)) if sens else look["sens"]
+            if sens != look["sens"]:
+                look["sens"] = sens
+                self.save()
+                self.setup.draw()
+            self.panel.show_sens(sens)
+
+    def add_sens(self, step):
+        look = self._item("look")
+        if look:
+            self.set_sens(max(gk.SENS_MIN, look["sens"] + step))
 
     def _keep_sens(self) -> bool:
         """Người chơi vừa bấm phím chỉnh độ nhạy: lưu lại. Trả về True nếu có đổi."""
@@ -372,6 +412,7 @@ class GameMode:
         return True
 
     def focus(self):
+        self.panel.commit()
         if self.dev.hwnd:
             win.raise_window(self.dev.hwnd)
         win.user32.SetForegroundWindow(self.setup.hwnd)
@@ -437,7 +478,7 @@ class GameMode:
                 self.say("sens")
                 self.hide_hint = self.setup.after(1500, self._hide_hint)
         down = bool(win.user32.GetAsyncKeyState(gk.VK_F8) & 0x8000)
-        if down and not self.f8 and self.state == "edit" and win.foreground_window() in (self.setup.hwnd, hwnd):
+        if down and not self.f8 and self.state == "edit" and win.foreground_window() in (self.setup.hwnd, self.panel.hwnd, hwnd):
             self.play()
         self.f8 = down
         if self.link.denied and self.state == "play":
