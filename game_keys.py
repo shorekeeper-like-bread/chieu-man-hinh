@@ -70,6 +70,17 @@ def default_layout(package: str) -> list:
         {"type": "tap", "vk": vk, "x": x, "y": y, "name": name} for vk, x, y, name in taps]
 
 
+def fit(rect: win.Rect, size) -> win.Rect:
+    """Phần thật sự có hình trong cửa sổ chiếu: scrcpy giữ tỉ lệ và để viền đen hai bên khi toàn màn hình."""
+    if not size:
+        return rect
+    w = round(min(rect.w, rect.h * size[0] / size[1]))
+    h = round(min(rect.h, rect.w * size[1] / size[0]))
+    if rect.w - w <= 2 and rect.h - h <= 2:  # lệch do làm tròn, không phải viền
+        return rect
+    return win.Rect(rect.x + (rect.w - w) // 2, rect.y + (rect.h - h) // 2, w, h)
+
+
 def parse_focus(out: str) -> tuple:
     """-> (tên gói ứng dụng đang mở, [rộng, cao] theo chiều xoay hiện tại)."""
     main = re.search(r"mDisplayId=0\b(.*?)(?=mDisplayId=|\Z)", out, re.S)  # scrcpy tạo thêm màn hình phụ, bỏ qua

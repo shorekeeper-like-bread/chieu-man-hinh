@@ -11,6 +11,9 @@ out="""  Display: mDisplayId=5\n    init=1x1 cur=2136x3200 app\n  mCurrentFocus=
 check("man hinh chinh",gk.parse_focus(out)==("com.vng.pubgmobile",[3200,2136]),gk.parse_focus(out))
 check("khong co du lieu",gk.parse_focus("")==("",None))
 
+check("toan man hinh 16:9: bo vien den hai ben",gk.fit(win.Rect(0,0,2560,1440),[3200,2136])==(201,0,2157,1440),gk.fit(win.Rect(0,0,2560,1440),[3200,2136]))
+check("may dung tren man ngang",gk.fit(win.Rect(0,0,2560,1440),[2136,3200])==(799,0,961,1440),gk.fit(win.Rect(0,0,2560,1440),[2136,3200]))
+check("cua so lech 1 diem do lam tron: giu nguyen",gk.fit(win.Rect(5,6,1689,1127),[3200,2136])==(5,6,1689,1127))
 # ---- 2. Player
 class Link:
     alive,denied,serial=True,False,"XMPAD"
@@ -106,6 +109,17 @@ K.add(gk.VK_CURSOR); pump(t=.1); K.clear(); pump(t=.1); check("khoa chuot: an co
 K.add(gk.VK_LESS); pump(t=.1); K.clear(); pump(t=.1); check("dang choi bam -: giam, luu, bao so",look()==saved()==79 and g.state=="play" and "79" in g.panel.text["text"] and not g.panel.sens.winfo_ismapped(),look()); shot("g4.png")
 check("dong bao tu an",pump(lambda:g.hint is None,3))
 K.add(gk.VK_F8); pump(lambda:g.state=="edit",2); K.clear(); check("F8 ve cai nut",g.state=="edit" and s.cv["cursor"]=="arrow")
+# toàn màn hình: nút bám theo hình, không theo viền đen
+toggle=lambda:open(os.path.join(OUT,"rotate_full"),"w").close()
+scr=win.monitor_rects(d.hwnd)[0]; r0,w0=s.r,s.rect.w; old=[dict(i) for i in g.layout]; toggle()
+check("toan man hinh: lop phu trung phan co hinh",pump(lambda:win.client_rect(d.hwnd)[:]==scr[:] and win.frame_rect(s.hwnd)[:]==gk.fit(scr,[3200,2136])[:],4),(win.frame_rect(s.hwnd),scr)); pump(t=.3)
+check("nut to theo hinh",abs(s.r/r0-s.rect.w/w0)<.05 and g.layout==old,(r0,s.r,w0,s.rect.w)); shot("g7.png")
+bt=next(i for i in g.layout if i.get("vk")==49); g.play(); pump(t=.2); pl=g.player; check("dang choi dung vung hinh",pl and pl.rect==s.rect and g.state=="play")
+g.link.log.clear(); CUR_[:]=[s.rect.x+s.rect.w//2,s.rect.y+s.rect.h//2]; pl.free=True; K.add(1); pump(t=.1); K.clear(); pump(t=.1); check("bam giua hinh = giua man may",any(a==0 and abs(x-1600)<3 and abs(y-1068)<3 for a,f,x,y in g.link.log),g.link.log[:1])
+pump(t=2.6); check("hoi may deu dan khong lam dung game",g.player is pl and g.state=="play")
+FOC=FOC.replace("3200x2136","2136x3200"); check("xoay may khi toan man hinh: lop phu theo",pump(lambda:s.rect[:]==gk.fit(scr,[2136,3200])[:] and g.state=="edit",5),s.rect)
+g.play(); pump(t=.1); check("may dung, man ngang: van choi duoc",g.state=="play"); g.edit()
+FOC=FOC.replace("2136x3200","3200x2136"); pump(lambda:g.size==[3200,2136],5); toggle(); check("thoat toan man hinh: ve nhu cu",pump(lambda:s.rect.w==w0 and s.r==r0,4),(s.rect,s.r)); pump(t=.3)
 FOC=FOC.replace("com.vng.pubgmobile","com.game.khac"); g.play(); pump(lambda:g.package=="com.game.khac",3); check("doi ung dung: bo cuc rieng",g.package=="com.game.khac" and g.state=="edit" and len(g.layout)==2)
 FOC=FOC.replace("com.game.khac","com.vng.pubgmobile")
 open(os.path.join(OUT,"rotate"),"w").close(); FOC=FOC.replace("3200x2136","2136x3200"); check("xoay may: lay lai kich thuoc",pump(lambda:g.size==[2136,3200],4)); pump(t=1); check("lop phu theo cua so",win.frame_rect(s.hwnd)[:]==win.client_rect(d.hwnd)[:])

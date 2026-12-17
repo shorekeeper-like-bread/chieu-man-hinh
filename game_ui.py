@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import copy
 import threading
+import time
 import tkinter as tk
 
 import game_keys as gk
@@ -38,7 +39,6 @@ HINTS = {
 
 
 class Setup(tk.Toplevel):
-    R = 25  # bán kính một nút
 
     def __init__(self, game: "GameMode", parent):
         super().__init__(parent, bg="#000000")
@@ -60,11 +60,20 @@ class Setup(tk.Toplevel):
         win.no_ime(cv.winfo_id())  # bộ gõ tiếng Việt của Windows không được giữ phím lại
 
     # ---- vẽ
+    @property
+    def r(self) -> int:
+        """Bán kính một nút, to nhỏ theo hình game."""
+        return max(px(14), round(max(self.rect.w, self.rect.h) * .022))
+
+    def _font(self, size, weight="normal"):
+        return ui.font(max(6, round(size * self.r / px(25))), weight)
+
     def draw(self):
-        cv, r = self.cv, px(self.R)
+        cv = self.cv
         cv.delete("all")
         if self.game.state != "edit" or not self.rect:
             return
+        r = self.r
         for item in sorted(self.game.layout, key=lambda i: ("look", "move", "tap").index(i["type"])):
             x, y = item["x"] * self.rect.w, item["y"] * self.rect.h
             on = item is self.picked
@@ -78,32 +87,33 @@ class Setup(tk.Toplevel):
                 cv.create_oval(x - far, y - far, x + far, y + far, outline=edge, width=px(2))
                 for name, dx, dy in (("W", 0, -1), ("A", -1, 0), ("S", 0, 1), ("D", 1, 0)):
                     cv.create_text(x + dx * far * .72, y + dy * far * .72, text=name, fill="#FFFFFF",
-                                   font=ui.font(11, "bold"))
+                                   font=self._font(11, "bold"))
                 cv.create_image(x, y, image=ui.disc(px(14), edge))
             else:
                 self._disc(x, y, r, edge, "?" if on and self.waiting or not item.get("vk") else gk.key_name(item["vk"]))
                 if item.get("name"):
-                    cv.create_text(x, y + r + px(9), text=item["name"], fill="#FFFFFF", font=ui.font(9))
+                    cv.create_text(x, y + r * 1.36, text=item["name"], fill="#FFFFFF", font=self._font(9))
             if on:
                 bx, by = self._badge(item)
-                cv.create_image(bx, by, image=ui.disc(px(22), NIGHT["error"]))
-                cv.create_text(bx, by, text=ui.ICON["close"], fill="#000000", font=ui.icon_font(8))
+                cv.create_image(bx, by, image=ui.disc(round(r * .88), NIGHT["error"]))
+                cv.create_text(bx, by, text=ui.ICON["close"], fill="#000000",
+                               font=ui.icon_font(max(5, round(8 * r / px(25)))))
 
     def _disc(self, x, y, r, edge, text):
         self.cv.create_image(x, y, image=ui.disc(2 * r, edge))
         self.cv.create_image(x, y, image=ui.disc(2 * r - px(5), NIGHT["well"]))
         self.cv.create_text(x, y, text=text, fill="#FFFFFF", width=2 * r, justify="center",
-                            font=ui.font(11 if len(text) < 3 else 8, "bold"))
+                            font=self._font(11 if len(text) < 3 else 8, "bold"))
 
     def _badge(self, item):
-        r = px(self.R)
+        r = self.r
         return item["x"] * self.rect.w + r, item["y"] * self.rect.h - r
 
     # ---- chuột, phím khi cài nút
     def _hit(self, e):
         best = None
         for item in self.game.layout:
-            reach = item["r"] * self.rect.w if item["type"] == "move" else px(self.R)
+            reach = item["r"] * self.rect.w if item["type"] == "move" else self.r
             far = ((e.x - item["x"] * self.rect.w) ** 2 + (e.y - item["y"] * self.rect.h) ** 2) ** .5
             if far <= reach and (not best or (item["type"] != "tap", far) < best[0]):
                 best = ((item["type"] != "tap", far), item)
@@ -115,7 +125,7 @@ class Setup(tk.Toplevel):
             return
         if self.picked:
             bx, by = self._badge(self.picked)
-            if (e.x - bx) ** 2 + (e.y - by) ** 2 <= px(13) ** 2:
+            if (e.x - bx) ** 2 + (e.y - by) ** 2 <= (self.r * .52) ** 2:
                 return self.game.remove(self.picked)
         item = self._hit(e)
         if item and item is self.picked and self.waiting:
@@ -277,6 +287,8 @@ class GameMode:
         self.f8 = self.closed = False
         self.found = None     # kết quả mới từ luồng nền
         self.loading = threading.Event()
+        self.shape = self.checked = None  # cỡ cửa sổ chiếu bây giờ, và lúc hỏi máy lần gần nhất
+        self.asked, self.full = 0.0, False
         self.hide_hint = None
         self.link = gk.TouchLink(engine.tools, engine.adb, dev.link, lambda s: engine._log(f"game-{dev.key}", s))
         self.setup, self.panel = Setup(self, parent), Panel(self, parent)
@@ -284,24 +296,32 @@ class GameMode:
         self._load_async(True)
 
     # ---- luồng nền: hỏi máy đang mở ứng dụng nào, mở kênh chạm
-    def _load_async(self, first=False):
+    def _load_async(self, first=False, quiet=False):
+        """quiet: chỉ xem máy có xoay không, không đổi bố cục theo ứng dụng và bỏ qua lỗi."""
+        self.full |= not quiet
         if not self.loading.is_set():
             self.loading.set()
-            threading.Thread(target=self._load, args=(first,), daemon=True).start()
+            quiet, self.full, self.asked = not self.full, False, time.monotonic()
+            threading.Thread(target=self._load, args=(first, quiet, self.shape), daemon=True).start()
 
-    def _load(self, first):
+    def _load(self, first, quiet, shape):
         try:
             ok = self.link.open() if first else True
-            self.found = (ok, *gk.parse_focus(self.engine.adb.shell(self.link.serial, gk.FOCUS)))
+            self.found = (quiet, shape, ok, *gk.parse_focus(self.engine.adb.shell(self.link.serial, gk.FOCUS)))
         except Exception as e:  # luồng nền hỏng thì giao diện vẫn phải báo được
             self.engine._log(f"game-{self.dev.key}", repr(e))
-            self.found = (False, "", None)
+            self.found = (quiet, shape, False, "", None)
         finally:
             self.loading.clear()
             if self.closed:
                 self.link.close()
 
-    def _apply(self, ok, package, size):
+    def _apply(self, quiet, shape, ok, package, size):
+        if size:
+            self.checked = shape
+        if quiet:
+            self.size = size or self.size
+            return
         if not ok or not (size or self.size):
             self.state = "failed"
             return self.say("failed")
@@ -335,7 +355,7 @@ class GameMode:
             return self.say("failed")
         if self.link.denied:
             return self.say("denied")
-        if (rect.w > rect.h) != (self.size[0] > self.size[1]):
+        if (self.shape[0] > self.shape[1]) != (self.size[0] > self.size[1]) and self.shape != self.checked:
             return self._load_async()  # máy vừa xoay, chờ kích thước mới
         self.setup.picked, self.setup.waiting = None, False
         self.state = "play"
@@ -452,7 +472,9 @@ class GameMode:
         if self.found:
             found, self.found = self.found, None
             self._apply(*found)
-        rect = win.client_rect(hwnd)
+        client = win.client_rect(hwnd)
+        self.shape = client[2:]
+        rect = gk.fit(client, self.size)
         if rect != self.setup.rect:
             old, self.setup.rect = self.setup.rect, rect
             if not old or old[2:] != rect[2:]:
@@ -462,8 +484,14 @@ class GameMode:
                 self.setup.draw()
             elif self.player:
                 self.player.rect = rect
-        if self.size and (rect.w > rect.h) != (self.size[0] > self.size[1]):
-            self._load_async()
+        if self.size and (rect != client or self.shape == win.monitor_rects(hwnd)[0][2:]):
+            # Cửa sổ khác tỉ lệ với máy: hoặc máy vừa xoay, hoặc đang toàn màn hình. Khi toàn màn hình, máy xoay
+            # thì cửa sổ vẫn y nguyên nên phải hỏi máy đều đặn.
+            new = self.shape != self.checked
+            if time.monotonic() - self.asked > (.3 if new else 2):
+                self._load_async(quiet=bool(self.player) or not new)
+        if self.full:
+            self._load_async()  # lần hỏi trước còn đang chạy nên chưa hỏi được
         if self.player and self.player.stop.is_set():
             lost = not self.link.alive
             self.edit() if win.foreground_window() == self.setup.hwnd else self._edit_quietly()

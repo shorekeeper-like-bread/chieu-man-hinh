@@ -72,6 +72,8 @@ Mặc định tắt. Mở game trên máy rồi bấm nút **tay cầm** trên t
 3. **Độ nhạy chuột:** ở màn cài nút, gõ số vào ô rồi Enter, bấm − / + để đổi từng 1, hoặc kéo thanh trượt. Trong lúc chơi, bấm phím
    `-` / `=` để giảm / tăng khoảng 10% mỗi lần. Mức từ 2 tới 200, mặc định 50 là ngón tay đi đúng bằng quãng đường của chuột.
 
+Phóng to, thu nhỏ hay toàn màn hình thì các nút tự to nhỏ và nằm đúng chỗ theo hình game, chỉ cần cài một lần.
+Để thoát toàn màn hình khi đang chơi: bấm F8, đưa chuột sát mép phải rồi bấm nút **Toàn màn hình**.
 Mỗi game trên mỗi máy nhớ một bố cục và độ nhạy riêng. PUBG Mobile có sẵn bộ nút, vị trí chỉ là gợi ý nên cần kéo lại cho khớp.
 Một phím là một cú chạm: không có tự ngắm, tự ghìm tâm hay bắn tự động.
 

@@ -30,5 +30,6 @@ def poll():
         if nw*th>nh*tw: th=nh*tw//nw
         else: tw=nw*th//nh
         cw,ch=nw,nh; r.geometry(f"{tw}x{th}")
+    if os.path.exists(FLAG+"_full"): os.remove(FLAG+"_full"); r.attributes("-fullscreen",not r.attributes("-fullscreen"))
     r.after(50,poll)
 poll(); r.mainloop()
