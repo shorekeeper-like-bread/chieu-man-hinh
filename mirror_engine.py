@@ -39,6 +39,7 @@ DEFAULTS = {
     "hw": None, "name": "", "kind": "phone", "brand": "", "model": "", "android": "", "sdk": 0,
     "size": None, "addresses": [], "volume": 80, "muted": False, "quality": "native",
     "always_audio": True, "screen_off": False, "windows": {}, "games": {},
+    "fullscreen": False, "sens": 50,  # sens: độ nhạy chuột dùng gần nhất, cho game chưa cài lần nào
 }
 SEEDS = {  # hai thiết bị của người dùng, có sẵn thẻ ngay lần mở đầu tiên
     "s25ultra": {"name": "Galaxy S25 Ultra", "kind": "phone", "brand": "samsung", "size": [1440, 3120]},
@@ -183,6 +184,8 @@ def build_command(scrcpy: str, dev: Dev, info: dict, opts: dict, work: win.Rect)
         cmd.append(f"--max-size={max_size}")
     if cfg["screen_off"]:
         cmd.append("--turn-screen-off")
+    if cfg["fullscreen"]:
+        cmd.append("--fullscreen")
     return cmd + window_args(cfg, info.get("now"), work)
 
 
@@ -509,7 +512,7 @@ class Engine:
         reader.start()
         threading.Thread(target=self._watch_blocked, args=(dev, proc), daemon=True).start()
         last_volume = 0.0
-        geometry, saved_at, settle = None, time.time(), 0.0
+        geometry, saved_at, settle, full = None, time.time(), 0.0, dev.cfg["fullscreen"]
         while proc.poll() is None:
             if dev.cancel.is_set() or dev.restart or self.closing.is_set():
                 self._close(dev, proc)
@@ -526,9 +529,10 @@ class Engine:
                     win.keep_on_screen(dev.hwnd)
                     now = self._geometry(dev.hwnd)
                 geometry = now or geometry
-                if geometry and time.time() - saved_at > 3:
+                full = False if now else full or win.is_fullscreen(dev.hwnd)
+                if time.time() - saved_at > 3:
                     saved_at = time.time()
-                    self._save_geometry(dev, geometry)
+                    self._save_geometry(dev, geometry, full)
             # Âm lượng: áp dụng ngay khi kéo, và nhắc lại mỗi giây vì Windows tạo phiên mới khi đổi loa/tai nghe.
             if dev.volume_dirty.is_set() or time.time() - last_volume > 1:
                 dev.volume_dirty.clear()
@@ -537,8 +541,7 @@ class Engine:
             dev.volume_dirty.wait(0.12)
         proc.wait()
         reader.join(timeout=2)
-        if geometry:
-            self._save_geometry(dev, geometry)
+        self._save_geometry(dev, geometry, full)
         dev.proc = None
         dev.set(hwnd=None, blocked=False)
         return proc.returncode, log
@@ -590,10 +593,12 @@ class Engine:
             return None  # toàn màn hình hoặc phóng to: không ghi nhớ
         return {"key": "portrait" if r.h >= r.w else "landscape", "x": r.x, "y": r.y, "long": max(r.w, r.h)}
 
-    def _save_geometry(self, dev: Dev, g: dict) -> None:
-        value = {"x": g["x"], "y": g["y"], "long": g["long"]}
-        if dev.cfg["windows"].get(g["key"]) != value:
-            dev.cfg["windows"][g["key"]] = value
+    def _save_geometry(self, dev: Dev, g: Optional[dict], full: bool) -> None:
+        value = g and {"x": g["x"], "y": g["y"], "long": g["long"]}
+        if g and dev.cfg["windows"].get(g["key"]) != value or dev.cfg["fullscreen"] != full:
+            if g:
+                dev.cfg["windows"][g["key"]] = value
+            dev.cfg["fullscreen"] = full
             self.store.save()
 
     # ---- thoát

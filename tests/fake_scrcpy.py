@@ -32,4 +32,5 @@ def poll():
         cw,ch=nw,nh; r.geometry(f"{tw}x{th}")
     if os.path.exists(FLAG+"_full"): os.remove(FLAG+"_full"); r.attributes("-fullscreen",not r.attributes("-fullscreen"))
     r.after(50,poll)
+if "fullscreen" in a: r.attributes("-fullscreen",True)
 poll(); r.mainloop()

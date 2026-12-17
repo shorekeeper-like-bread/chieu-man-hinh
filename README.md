@@ -18,6 +18,9 @@ có âm lượng riêng trên laptop. Bên dưới dùng [scrcpy](https://github
 Thanh dọc bám cạnh cửa sổ chiếu có: âm lượng, tắt tiếng, Quay lại, Màn hình chính, Ứng dụng gần đây, xoay,
 toàn màn hình, tắt màn hình máy, chơi game, dừng chiếu. Khi toàn màn hình, đưa chuột sát mép phải để hiện thanh này.
 
+App tự nhớ cho từng máy: âm lượng, độ phân giải, vị trí và cỡ cửa sổ, đang toàn màn hình hay không, tắt màn hình máy,
+bố cục nút và độ nhạy chuột của từng game. Thoát toàn màn hình: Alt+F.
+
 ## Chuẩn bị máy (làm một lần)
 
 **Samsung Galaxy S25 Ultra**

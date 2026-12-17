@@ -270,13 +270,14 @@ class ControlBar(tk.Toplevel):
         tk.Frame(box, bg=C["line"], height=1, width=px(28)).pack(pady=px(6))
 
     def _key(self, key, shift=False):
-        if self.dev.hwnd:
-            win.send_shortcut(self.dev.hwnd, key, shift)
+        return bool(self.dev.hwnd) and win.send_shortcut(self.dev.hwnd, key, shift)
 
     def _dark(self):
-        self._key("o", shift=self.screen_dark)
-        self.screen_dark = not self.screen_dark
-        self.rev = -1
+        if self._key("o", shift=self.screen_dark):
+            self.screen_dark = not self.screen_dark
+            self.dev.cfg["screen_off"] = self.screen_dark  # nhớ cho lần chiếu sau; đổi ngay nên không cần mở lại hình
+            self.app.engine.store.dirty = True
+            self.dev.rev += 1
 
     def _game(self):
         if self.game:

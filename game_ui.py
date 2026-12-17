@@ -331,6 +331,11 @@ class GameMode:
             self.package = package or self.package
             saved = self.dev.cfg["games"].get(self.package)
             self.layout = copy.deepcopy(saved) if saved is not None else gk.default_layout(self.package)
+            look = self._item("look")
+            if look and saved is not None:
+                self.dev.cfg["sens"] = look["sens"]
+            elif look:
+                look["sens"] = self.dev.cfg["sens"]
             for item in self.layout:
                 if item.get("vk") in gk.RESERVED:
                     item["vk"] = 0  # bố cục lưu từ bản cũ có thể dùng phím mà app vừa giữ riêng
@@ -389,7 +394,7 @@ class GameMode:
             self.layout.remove(old)
         else:
             self.layout.append({"type": "move", "x": .16, "y": .72, "r": .07} if kind == "move" else
-                               {"type": "look", "x": .62, "y": .38, "sens": 50})
+                               {"type": "look", "x": .62, "y": .38, "sens": self.dev.cfg["sens"]})
         self.changed()
         self.setup.select(None)
 
@@ -400,6 +405,9 @@ class GameMode:
 
     def save(self):
         self.dev.cfg["games"][self.package] = copy.deepcopy(self.layout)
+        look = self._item("look")
+        if look:
+            self.dev.cfg["sens"] = look["sens"]
         self.engine.store.dirty = True  # luồng quét ghi ra đĩa
 
     def changed(self):

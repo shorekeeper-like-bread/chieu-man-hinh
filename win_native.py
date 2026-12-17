@@ -150,6 +150,10 @@ def monitor_rects(hwnd: int) -> tuple:
     return _rect(mi.rcMonitor), _rect(mi.rcWork)
 
 
+def is_fullscreen(hwnd: int) -> bool:
+    return is_window(hwnd) and not is_minimized(hwnd) and client_rect(hwnd) == monitor_rects(hwnd)[0]
+
+
 def point_on_screen(x: int, y: int) -> bool:
     user32.MonitorFromPoint.argtypes = [wintypes.POINT, wintypes.DWORD]
     user32.MonitorFromPoint.restype = wintypes.HMONITOR
