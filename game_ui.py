@@ -91,8 +91,11 @@ class Setup(tk.Toplevel):
                 cv.create_image(x, y, image=ui.disc(px(14), edge))
             else:
                 self._disc(x, y, r, edge, "?" if on and self.waiting or not item.get("vk") else gk.key_name(item["vk"]))
-                if item.get("name"):
-                    cv.create_text(x, y + r * 1.36, text=item["name"], fill="#FFFFFF", font=self._font(9))
+                name = item.get("name") or ""
+                if gk.is_menu(item) and self.game._item("look"):
+                    name = f"{name} (hiện chuột)".strip()
+                if name:
+                    cv.create_text(x, y + r * 1.36, text=name, fill="#FFFFFF", font=self._font(9))
             if on:
                 bx, by = self._badge(item)
                 cv.create_image(bx, by, image=ui.disc(round(r * .88), NIGHT["error"]))
@@ -231,6 +234,8 @@ class Panel(tk.Toplevel):
         n.bind("<Escape>", lambda e: (n.delete(0, "end"), game.focus()))  # ô trống: trả về số cũ
         n.bind("<Up>", lambda e: self._run(lambda: game.add_sens(1)))
         n.bind("<Down>", lambda e: self._run(lambda: game.add_sens(-1)))
+        self.menu = ui.Toggle(box, "Bấm nút này thì tự hiện chuột, bấm lại thì khoá chuột", game.set_menu, px(440),
+                              focusable=False)
         self.text = tk.Label(box, bg=C["card"], fg=C["ink"], font=ui.font(10), justify="left", wraplength=px(600))
         self.text.pack(side="bottom", anchor="w")
         self.update_idletasks()
@@ -257,13 +262,15 @@ class Panel(tk.Toplevel):
         if not self.game.closed:
             self.game.set_sens(int(self.number.get() or 0))
 
-    def show(self, text, buttons, sens=None):
+    def show(self, text, buttons, sens=None, menu=None):
         self.text.configure(text=text)
-        for part, on in ((self.row, buttons), (self.sens, buttons and sens is not None)):
+        for part, on in ((self.row, buttons), (self.sens, buttons and sens is not None),
+                         (self.menu, buttons and menu is not None)):
             if on:
                 part.pack(side="top", anchor="w", pady=(0, px(8)))
             else:
                 part.pack_forget()
+        self.menu.set(bool(menu))
         if sens is not None:
             self.show_sens(sens)
         self.update_idletasks()
@@ -400,6 +407,7 @@ class GameMode:
 
     def remove(self, item):
         self.layout.remove(item)
+        self.setup.picked = None
         self.changed()
         self.setup.select(None)
 
@@ -424,6 +432,14 @@ class GameMode:
                 self.save()
                 self.setup.draw()
             self.panel.show_sens(sens)
+
+    def set_menu(self, on):
+        """Bật/tắt tự hiện chuột cho nút đang chọn."""
+        if self.state == "edit" and self.setup.picked:
+            self.setup.picked["menu"] = on
+            self.save()
+            self.say(self.hint)
+            self.setup.draw()
 
     def add_sens(self, step):
         look = self._item("look")
@@ -456,7 +472,12 @@ class GameMode:
         p.look.configure_text("Bỏ xoay bằng chuột" if self._item("look") else "Thêm xoay bằng chuột")
         look = self._item("look")
         sens = look and look["sens"]
-        p.show(HINTS[hint].format(sens=sens), self.state == "edit", sens)
+        text = HINTS[hint].format(sens=sens)
+        menus = [gk.key_name(i["vk"]) for i in self.layout if i["type"] == "tap" and i.get("vk") and gk.is_menu(i)]
+        if hint == "play_look" and menus:
+            text += f"\nPhím {', '.join(menus)}: mở ra thì chuột tự hiện, bấm lại thì khoá chuột."
+        picked = self.setup.picked
+        p.show(text, self.state == "edit", sens, gk.is_menu(picked) if look and picked and picked["type"] == "tap" else None)
 
     def _hide_hint(self):
         self.hide_hint, self.hint = None, None

@@ -8,6 +8,7 @@ Một phím = một ngón tay: nhấn là chạm, thả là nhấc. Không có t
 
 Bố cục là danh sách nút, toạ độ tính theo tỉ lệ màn hình (0..1):
   {"type": "tap",  "vk": 32, "x": .9, "y": .6, "name": "Nhảy"}
+        thêm "menu": true thì bấm nút sẽ tự hiện con trỏ, bấm lại thì khoá chuột (balo, bản đồ)
   {"type": "move", "x": .16, "y": .72, "r": .08}          cần di chuyển W A S D, r tính theo cạnh ngang
   {"type": "look", "x": .62, "y": .45, "sens": 50}        rê chuột để xoay góc nhìn
 """
@@ -51,6 +52,10 @@ def key_name(vk: int) -> str:
     if 0x60 <= vk <= 0x69:
         return f"Num {vk - 0x60}"
     return f"F{vk - 0x6F}" if 0x70 <= vk <= 0x7B else f"Phím {vk}"
+
+
+def is_menu(item: dict) -> bool:
+    return item.get("menu", item.get("name") in ("Balo", "Bản đồ"))
 
 
 def step_sens(sens: int, step: int) -> int:
@@ -184,6 +189,7 @@ class Player:
         self.since: dict = {}       # ngón -> lúc chạm xuống
         self.ignore: set = set()    # phím đang giữ từ trước khi bắt đầu
         self.toggled = self.adjusted = False
+        self.opened: set = set()    # các nút balo, bản đồ đã làm con trỏ hiện ra
         self.moved_at = 0.0
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self._run, daemon=True)
@@ -225,10 +231,7 @@ class Player:
             return self.stop.set()
         toggle = self._pressed(VK_CURSOR)[0]
         if toggle and not self.toggled and self.look:
-            self.free = not self.free
-            self._lift(self.LOOK_FINGER)
-            self._lift(self.CURSOR_FINGER)
-            self._center()
+            self._show_cursor(not self.free)
         self.toggled = toggle
         step = any(self._pressed(VK_MORE)) - any(self._pressed(VK_LESS))
         if step and not self.adjusted and self.look:
@@ -245,6 +248,8 @@ class Player:
             if (down or tapped) and finger not in self.fingers:
                 self.since[finger] = now
                 self._put(finger, item["x"] * self.size[0], item["y"] * self.size[1])
+                if self.look and is_menu(item):
+                    self._menu_key(finger)
             elif not down and finger in self.fingers and now - self.since[finger] > 0.03:
                 self._lift(finger)  # giữ ít nhất 30 ms để game kịp nhận cú bấm nhanh
         if self.free:
@@ -257,6 +262,25 @@ class Player:
             self._lift(finger)
 
     # ---- từng phần
+    def _menu_key(self, finger: int) -> None:
+        if not self.free:
+            self._show_cursor(True)
+            self.opened.add(finger)
+        elif finger in self.opened:
+            self._show_cursor(False)
+        elif self.opened:
+            self.opened.add(finger)  # đang mở balo mà bấm bản đồ: vẫn cần con trỏ
+        # còn lại: người chơi tự bấm Ctrl để hiện con trỏ thì để yên
+
+    def _show_cursor(self, free: bool) -> None:
+        self.free = free
+        self.opened.clear()
+        self._lift(self.LOOK_FINGER)
+        self._lift(self.CURSOR_FINGER)
+        if self.key_state(VK_LBUTTON) & 0x8000:
+            self.ignore.add(VK_LBUTTON)  # đang bắn hoặc đang kéo đồ: không để cú giữ đó biến thành việc kia
+        self._center()
+
     def _pressed(self, vk: int) -> tuple:
         """-> (đang giữ, có bấm kể từ lần đọc trước)"""
         state = self.key_state(vk)

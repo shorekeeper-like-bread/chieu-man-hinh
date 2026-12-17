@@ -49,6 +49,16 @@ for _ in range(25): CUR_[0]+=1; run()
 check("do nhay thap: re cham van xoay",L.log[-1][2]==1202,L.log[-1]); run(60)
 K.add(gk.VK_CURSOR); run(3); K.clear(); run(); check("Ctrl hien con tro",p.free)
 L.log.clear(); CUR_[:]=[100,50]; K.add(1); run(); check("bam tai con tro",L.log==[(0,3,200,100)],L.log); K.clear(); run()
+# nút balo: bấm thì hiện chuột, bấm lại thì khoá
+m=P(L,lay+[{"type":"tap","vk":9,"x":.1,"y":.9,"name":"Balo"},{"type":"tap","vk":77,"x":.5,"y":.1,"name":"X","menu":True},{"type":"tap","vk":66,"x":.5,"y":.5,"name":"Bản đồ","menu":False}],[2000,1000],win.Rect(0,0,1000,500),1); m.free=False; m.prepare()
+p,old=m,p; tap=lambda vk,n=12:(K.add(vk),run(n),K.discard(vk),run(12)); L.log.clear()
+tap(9,40); check("Tab: cham balo mot lan, hien chuot",m.free and m.opened and [a for a in L.log if a[1]>=10]==[(0,P.FIRST_TAP+2,200,900),(1,P.FIRST_TAP+2,200,900)],L.log)
+tap(9); check("Tab lan nua: khoa chuot",not m.free and not m.opened)
+tap(9); tap(77); check("dang mo balo bam ban do: van hien chuot",m.free); tap(77); check("bam lai: khoa",not m.free); tap(9); tap(77); tap(9); check("dong bang phim dau tien: cung khoa",not m.free); tap(66); check("nut da tat tu hien chuot: khong doi",not m.free)
+tap(gk.VK_CURSOR,3); tap(9); check("tu bam Ctrl hien chuot roi thi Tab khong khoa",m.free and not m.opened); tap(gk.VK_CURSOR,3)
+L.log.clear(); K.add(1); run(3); K.add(9); run(3); check("dang giu ban ma mo balo: nha nut ban, khong cham nham",not {P.FIRST_TAP+1,P.CURSOR_FINGER}&set(m.fingers),m.fingers); K.clear(); run(12)
+K.add(1); run(3); check("bam chuot trong balo van an",P.CURSOR_FINGER in m.fingers); K.add(9); run(3); check("dang keo do ma dong balo: khong ban",not m.free and P.FIRST_TAP+1 not in m.fingers); K.clear(); run(12)
+K.add(1); run(3); check("bam lai thi ban binh thuong",P.FIRST_TAP+1 in m.fingers); K.clear(); run(12); p=old
 K.add(32); q=P(L,lay,[2000,1000],win.Rect(0,0,1000,500),1); q.prepare(); q.tick(1); check("phim giu tu truoc khong bi bam",not q.fingers); K.clear()
 K.add(gk.VK_F8); run(); check("F8 dung choi",p.stop.is_set()); K.clear()
 
@@ -83,6 +93,8 @@ n=len(g.layout); g.add_tap(); shot("g2.png"); check("them nut, cho phim",len(g.l
 s._key(ev(0,0,keycode=gk.W)); s._key(ev(0,0,keycode=17)); check("phim dung rieng bi tu choi (W, Ctrl)",s.waiting and g.hint=="reserved")
 s._key(ev(0,0,keycode=32)); check("gan Space, nut cu nha phim",g.layout[-1]["vk"]==32 and space["vk"]==0 and not s.waiting)
 it=g.layout[-1]; s._press(ev(it["x"]*r.w,it["y"]*r.h)); s._release(ev(0,0)); s._press(ev(it["x"]*r.w,it["y"]*r.h)); check("gan chuot trai",it["vk"]==1 and not s.waiting)
+s.select(it,True); check("chon nut: hien cong tac",g.panel.menu.winfo_manager()=="pack" and not g.panel.menu.on); g.panel.menu.command(True); check("bat cong tac: da luu, van cho phim",it["menu"] and g.panel.menu.on and s.waiting and any(i.get("menu") for i in d.cfg["games"]["com.vng.pubgmobile"])); shot("g8.png")
+s.select(next(i for i in g.layout if i.get("name")=="Balo")); check("Balo bat san",g.panel.menu.on); s.select(None); check("khong chon nut: an cong tac",not g.panel.menu.winfo_manager())
 s.select(it); bx,by=s._badge(it); s._press(ev(bx,by)); check("nut x xoa",it not in g.layout)
 g.toggle_item("look"); check("bo xoay chuot",not g._item("look")); g.toggle_item("look"); check("them lai",bool(g._item("look")))
 look=lambda:g._item("look")["sens"]; saved=lambda:next(i for i in d.cfg["games"]["com.vng.pubgmobile"] if i["type"]=="look")["sens"]

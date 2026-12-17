@@ -72,7 +72,9 @@ Mặc định tắt. Mở game trên máy rồi bấm nút **tay cầm** trên t
    để đổi phím, bấm × để xoá, **Thêm nút** để thêm. Lăn chuột trên cần WASD để chỉnh cỡ.
 2. **Chơi:** bấm **Chơi** hoặc F8. Phím Ctrl khoá chuột để xoay góc nhìn, bấm lần nữa để hiện con trỏ (bấm menu, sảnh).
    F8 hoặc Esc quay lại cài nút. Chuyển sang cửa sổ khác thì tự dừng.
-3. **Độ nhạy chuột:** ở màn cài nút, gõ số vào ô rồi Enter, bấm − / + để đổi từng 1, hoặc kéo thanh trượt. Trong lúc chơi, bấm phím
+3. **Tự hiện chuột:** bấm phím Balo hoặc Bản đồ thì con trỏ tự hiện, bấm lại phím đó thì khoá chuột. Muốn nút khác cũng vậy
+   thì chọn nút ở màn cài nút rồi gạt công tắc. Nếu đóng balo bằng cách bấm X trong game thì bấm Ctrl để khoá chuột.
+4. **Độ nhạy chuột:** ở màn cài nút, gõ số vào ô rồi Enter, bấm − / + để đổi từng 1, hoặc kéo thanh trượt. Trong lúc chơi, bấm phím
    `-` / `=` để giảm / tăng khoảng 10% mỗi lần. Mức từ 2 tới 200, mặc định 50 là ngón tay đi đúng bằng quãng đường của chuột.
 
 Phóng to, thu nhỏ hay toàn màn hình thì các nút tự to nhỏ và nằm đúng chỗ theo hình game, chỉ cần cài một lần.
