@@ -32,7 +32,7 @@ NOTICES = {
 
 # ----------------------------------------------------------------------------- thẻ thiết bị
 class Card(tk.Canvas):
-    HEIGHT, STAGE = 232, 188
+    HEIGHT, STAGE = 262, 188
 
     def __init__(self, parent, app: "App", dev: me.Dev):
         super().__init__(parent, height=px(self.HEIGHT), bg=C["bg"], highlightthickness=0, bd=0)
@@ -74,6 +74,8 @@ class Card(tk.Canvas):
         self.dark = ui.Toggle(self.opts, "Tắt màn hình máy khi chiếu",
                               lambda v: eng.update(dev, screen_off=v), width)
         self.dark.pack(anchor="w", pady=(px(4), 0))
+        self.hold = ui.Toggle(self.opts, "Giữ 120 Hz khi nóng, cả khi không chiếu",
+                              lambda v: eng.update(dev, hold_hz=v), width)
         self.bind("<Configure>", lambda e: self._layout())
         self.refresh()
 
@@ -147,6 +149,9 @@ class Card(tk.Canvas):
         self.quality.set(cfg["quality"])
         self.always.set(cfg["always_audio"])
         self.dark.set(cfg["screen_off"])
+        self.hold.set(cfg["hold_hz"])
+        if cfg["brand"] in me.XIAOMI:
+            self.hold.pack(anchor="w", pady=(px(4), 0))
         self._layout()
 
     def _layout(self):
@@ -225,6 +230,36 @@ class Banner(tk.Toplevel):
         win.place_above(self.hwnd, hwnd, x, y)
 
 
+class FpsBadge(tk.Toplevel):
+    """Số khung hình mỗi giây ở góc trên trái hình chiếu. Chỉ để nhìn, chuột bấm xuyên qua."""
+
+    def __init__(self, parent):
+        super().__init__(parent, bg="#101418")
+        self.withdraw()
+        self.overrideredirect(True)
+        self.attributes("-alpha", .75)
+        self.label = tk.Label(self, bg="#101418", fg="#5AD6A8", font=ui.font(9, "bold"), width=8, pady=px(1))
+        self.label.pack()
+        self.text = ""
+        self.update_idletasks()
+        self.hwnd = win.root_hwnd(self.winfo_id())
+
+    def follow(self, hwnd, top, fps) -> int:
+        """Đặt trên cửa sổ `top`. Trả về cửa sổ trên cùng."""
+        if fps is None:
+            self.withdraw()
+            return top
+        if self.text != f"{fps} FPS":
+            self.text = f"{fps} FPS"
+            self.label.configure(text=self.text)
+        if not self.winfo_viewable():
+            self.deiconify()
+            win.click_through(self.hwnd)
+        r = win.client_rect(hwnd)
+        win.place_above(self.hwnd, top, r.x + px(4), r.y + px(4))
+        return self.hwnd
+
+
 class ControlBar(tk.Toplevel):
     """Bám cạnh cửa sổ chiếu: âm lượng riêng trên laptop, Back/Home/Đa nhiệm, xoay, toàn màn hình."""
 
@@ -248,6 +283,8 @@ class ControlBar(tk.Toplevel):
         self._button(box, "rotate", "Xoay màn hình máy (Alt+R)", lambda: self._key("r"))
         self._button(box, "full", "Toàn màn hình (Alt+F)", lambda: self._key("f"))
         self.dark = self._button(box, "dark", "", self._dark)
+        self.fps = self._button(box, "fps", "Hiện số FPS trên hình",
+                                lambda: app.engine.update(dev, fps=not dev.cfg["fps"]))
         self._gap(box)
         self.game = None  # chế độ chơi game, chỉ tồn tại khi người dùng bật
         self.game_button = self._button(box, "game", "", self._game)
@@ -256,6 +293,7 @@ class ControlBar(tk.Toplevel):
         self._show_game()
         self.update_idletasks()
         self.banner = Banner(self, NOTICES["blocked"])
+        self.badge = FpsBadge(self)
         self.hwnd = win.root_hwnd(self.winfo_id())
         self.size = self.winfo_reqwidth(), self.winfo_reqheight()
         win.make_tool_window(self.hwnd)
@@ -310,6 +348,7 @@ class ControlBar(tk.Toplevel):
         self.slider.set(volume, muted)
         self.percent.configure(text="Tắt" if muted else f"{volume}%")
         self.mute.show("mute" if muted else "volume", muted, "Bật tiếng" if muted else "Tắt tiếng")
+        self.fps.show(active=self.dev.cfg["fps"], tip="Ẩn số FPS" if self.dev.cfg["fps"] else "Hiện số FPS trên hình")
         self.dark.show(active=self.screen_dark, tip="Bật lại màn hình máy (Alt+Shift+O)" if self.screen_dark
                        else "Tắt màn hình máy, vẫn chiếu (Alt+O)")
 
@@ -318,11 +357,13 @@ class ControlBar(tk.Toplevel):
         hwnd = self.dev.hwnd
         if not hwnd or not win.is_window(hwnd) or win.is_minimized(hwnd):
             self.banner.follow(None)
+            self.badge.withdraw()
             if self.game:
                 self.game.hide()
             return self.hide()
         self.banner.follow(hwnd if self.dev.blocked else None)
         top = self.game.follow(hwnd) if self.game else hwnd
+        top = self.badge.follow(hwnd, top, self.dev.fps if self.dev.cfg["fps"] else None)
         frame, (screen, work) = win.frame_rect(hwnd), win.monitor_rects(hwnd)
         w, h = self.size
         if frame.w >= screen.w and frame.h >= screen.h:  # toàn màn hình: chỉ hiện khi chuột sát mép phải
@@ -481,7 +522,7 @@ class App:
         root.bind_all("<MouseWheel>", self._wheel)
 
         root.protocol("WM_DELETE_WINDOW", self.quit)
-        w, h = px(1000), px(592)
+        w, h = px(1000), min(px(652), root.winfo_screenheight() - px(90))
         x, y = (root.winfo_screenwidth() - w) // 2, (root.winfo_screenheight() - h) // 2 - px(20)
         root.geometry(f"{w}x{h}+{x}+{max(0, y)}")
         root.update_idletasks()

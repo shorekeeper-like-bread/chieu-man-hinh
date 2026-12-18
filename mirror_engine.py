@@ -34,12 +34,29 @@ QUALITY = {
     "smooth":   (1280, "6M", "4M"),
 }
 XIAOMI = ("xiaomi", "redmi", "poco")
+# Vỏ máy khoảng 45 độ là HyperOS ghi thermal_limit_refresh_rate=60, màn hình tụt từ 120 xuống 60 Hz. Script này nằm và chạy ngay
+# trên máy: nghe nhật ký, vừa thấy ghi là trả về 0 (đo được 34 ms). Rút cáp, không chiếu vẫn chạy. Máy khởi động lại, hoặc adb
+# trên máy khởi động lại, thì mất nên mỗi lần nối app lại bật. Chỉ bỏ giới hạn tần số màn hình; hạ xung chip, giảm sạc,
+# tắt máy khi quá nóng vẫn còn.
+HOLD_OFF = """P=/data/local/tmp/chieu-man-hinh-giu-hz
+for p in $(pgrep -f 'giu-hz[.]sh'); do kill -9 -- -$p 2>/dev/null; done; rm -f $P.sh"""
+HOLD_ON = """P=/data/local/tmp/chieu-man-hinh-giu-hz
+pgrep -f 'giu-hz[.]sh' >/dev/null && exit
+cat > $P.sh <<'EOF'
+while :; do
+  settings put system thermal_limit_refresh_rate 0
+  logcat -T 1 -v raw -s SettingsProvider:I | while read -r l; do case "$l" in
+    *thermal_limit_refresh_rate,value:[1-9]*) settings put system thermal_limit_refresh_rate 0;; esac; done
+  sleep 5
+done
+EOF
+setsid nohup sh $P.sh >/dev/null 2>&1 </dev/null &"""
 
 DEFAULTS = {
     "hw": None, "name": "", "kind": "phone", "brand": "", "model": "", "android": "", "sdk": 0,
     "size": None, "addresses": [], "volume": 80, "muted": False, "quality": "native",
-    "always_audio": True, "screen_off": False, "windows": {}, "games": {},
-    "fullscreen": False, "sens": 50,  # sens: độ nhạy chuột dùng gần nhất, cho game chưa cài lần nào
+    "always_audio": True, "screen_off": False, "hold_hz": False, "fps": True, "windows": {}, "games": {},
+    "fullscreen": False, "marks": True, "sens": 50,  # marks: hiện phím trên hình khi chơi. sens: độ nhạy chuột dùng gần nhất, cho game chưa cài lần nào
 }
 SEEDS = {  # hai thiết bị của người dùng, có sẵn thẻ ngay lần mở đầu tiên
     "s25ultra": {"name": "Galaxy S25 Ultra", "kind": "phone", "brand": "samsung", "size": [1440, 3120]},
@@ -60,6 +77,19 @@ class Store:
         self.devices = {}
         for key, seed in {**SEEDS, **saved}.items():
             self.devices[key] = {**json.loads(json.dumps(DEFAULTS)), **SEEDS.get(key, {}), **saved.get(key, {})}
+        self._import(path.with_name("bo_cuc_moi.json"))
+
+    def _import(self, path: Path) -> None:
+        """Nhận thiết lập soạn sẵn: {máy: {"games": {tên gói: [nút]}, ...}}. Nhận xong thì xoá file để lần sau không đè lên."""
+        try:
+            for key, new in json.loads(path.read_text(encoding="utf-8")).items():
+                games = {**self.devices[key]["games"], **new.get("games", {})}
+                self.devices[key].update({**new, "games": games})
+            self.save()
+            if not self.dirty:
+                path.unlink()
+        except (OSError, ValueError, KeyError, AttributeError):
+            pass  # không có file, hoặc file hỏng: giữ nguyên bố cục cũ
 
     def save(self) -> None:
         with self.lock:
@@ -82,6 +112,7 @@ class Dev:
         self.link: Optional[str] = None
         self.need_help = False       # giao diện hiện nút xem hướng dẫn
         self.notice = ""             # cảnh báo khi đang chiếu (vd Xiaomi chặn điều khiển)
+        self.fps: Optional[int] = None  # số khung hình scrcpy vẽ lên cửa sổ trong giây vừa rồi
         self.blocked = False         # ứng dụng đang mở cấm quay màn hình nên Android bôi đen
         self.hwnd: Optional[int] = None
         self.proc: Optional[subprocess.Popen] = None
@@ -172,6 +203,7 @@ def build_command(scrcpy: str, dev: Dev, info: dict, opts: dict, work: win.Rect)
         f"--video-codec={opts['codec']}", f"--video-bit-rate={usb_rate if usb else wifi_rate}",
         f"--max-fps={120 if usb else 60}", f"--keyboard={opts['keyboard']}",
         f"--audio-source={opts['audio']}", "--keep-active", "--disable-screensaver", "--no-terminal-title",
+        "--print-fps",
     ]
     if opts.get("low_latency"):
         # Bộ mã hoá của máy mặc định chạy thong thả nên hình chuyển động nhanh bị dồn khung. Đo trên Xiaomi Pad 8
@@ -342,6 +374,7 @@ class Engine:
         dev.link = link
         dev.set(state=READY, message=self._ready_text(dev), tone="ok", need_help=False)
         dev.rev += 1
+        self._thread(self._hold_hz, dev)
         self.store.save()
 
     def _remember(self, dev: Dev, addr: str) -> None:
@@ -377,6 +410,7 @@ class Engine:
                 self.scan()
                 dev.link = addr
                 dev.set(state=READY, message="Đã kết nối qua Wi-Fi. Có thể rút cáp.", tone="ok")
+                self._thread(self._hold_hz, dev)  # lệnh tcpip vừa khởi động lại adb trên máy
                 return
             time.sleep(1)
         self.scan()
@@ -436,7 +470,9 @@ class Engine:
             dev.volume_dirty.set()
             self.store.dirty = True  # kéo thanh trượt gọi liên tục, để luồng quét ghi sau
             return
-        if dev.state == MIRRORING:
+        if "hold_hz" in changed:
+            self._thread(self._hold_hz, dev)
+        if dev.state == MIRRORING and changed.keys() - {"hold_hz", "fps"}:
             dev.restart = True
         self.store.save()
 
@@ -511,6 +547,7 @@ class Engine:
         reader = threading.Thread(target=self._read_log, args=(dev, proc, opts, log), daemon=True)
         reader.start()
         threading.Thread(target=self._watch_blocked, args=(dev, proc), daemon=True).start()
+        self._thread(self._hold_hz, dev)
         last_volume = 0.0
         geometry, saved_at, settle, full = None, time.time(), 0.0, dev.cfg["fullscreen"]
         while proc.poll() is None:
@@ -543,8 +580,14 @@ class Engine:
         reader.join(timeout=2)
         self._save_geometry(dev, geometry, full)
         dev.proc = None
+        dev.fps = None
         dev.set(hwnd=None, blocked=False)
         return proc.returncode, log
+
+    def _hold_hz(self, dev: Dev) -> None:
+        """Máy Xiaomi: bật hoặc tắt script giữ tần số màn hình nằm trên máy, theo công tắc."""
+        if dev.link and dev.cfg["brand"] in XIAOMI:
+            self.adb.shell(dev.link, HOLD_ON if dev.cfg["hold_hz"] else HOLD_OFF)
 
     def _watch_blocked(self, dev: Dev, proc) -> None:
         link = dev.link
@@ -557,6 +600,10 @@ class Engine:
 
     def _read_log(self, dev: Dev, proc, opts: dict, log: list) -> None:
         for line in proc.stdout:
+            fps = re.search(r"INFO: (\d+) fps", line)
+            if fps:  # mỗi giây một dòng: chỉ để hiện, không ghi nhật ký
+                dev.fps = int(fps[1])
+                continue
             log.append(line)
             self._log(dev.key, line.rstrip())
             low = line.lower()

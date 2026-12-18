@@ -74,8 +74,20 @@ Mặc định tắt. Mở game trên máy rồi bấm nút **tay cầm** trên t
    F8 hoặc Esc quay lại cài nút. Chuyển sang cửa sổ khác thì tự dừng.
 3. **Tự hiện chuột:** bấm phím Balo hoặc Bản đồ thì con trỏ tự hiện, bấm lại phím đó thì khoá chuột. Muốn nút khác cũng vậy
    thì chọn nút ở màn cài nút rồi gạt công tắc. Nếu đóng balo bằng cách bấm X trong game thì bấm Ctrl để khoá chuột.
-4. **Độ nhạy chuột:** ở màn cài nút, gõ số vào ô rồi Enter, bấm − / + để đổi từng 1, hoặc kéo thanh trượt. Trong lúc chơi, bấm phím
-   `-` / `=` để giảm / tăng khoảng 10% mỗi lần. Mức từ 2 tới 200, mặc định 50 là ngón tay đi đúng bằng quãng đường của chuột.
+4. **Lăn chuột để phóng to:** đang khoá chuột và ngắm ống 6x, 8x trong PUBG thì lăn lên là phóng to, lăn xuống là thu nhỏ. Cần đặt nút
+   **Lăn chuột** ở màn cài nút đúng lên nút "Điều chỉnh" của game. Đang hiện con trỏ thì lăn chuột phóng to bản đồ ngay chỗ con trỏ.
+5. **Độ nhạy chuột:** ở màn cài nút, gõ số vào ô rồi Enter (gõ được số lẻ như 4,5), bấm − / + hoặc kéo thanh trượt. Trong lúc
+   chơi, bấm phím `-` / `=` để giảm / tăng. Dưới mức 10 thì mỗi lần bấm đổi 0,5. Mức từ 1 tới 200, mặc định 50 là ngón tay đi đúng
+   bằng quãng đường của chuột.
+   **Độ nhạy khi ngắm** là số riêng, dùng khi nút Ngắm trong PUBG đang vàng. Bấm `-` / `=` lúc đang ngắm thì chỉ đổi số này.
+   Kéo xuống để ghìm súng thấy thiếu lực thì tăng, tâm nhảy quá tay thì giảm.
+6. **Hiện phím trên hình:** lúc chơi, cạnh mỗi nút có tên phím của nó. Tắt, bật bằng công tắc ở màn cài nút.
+7. **Một phím cho nhiều nút (ví dụ F):** dành cho nút lúc hiện lúc không như mở cửa, lên xe. Đứng cạnh cửa cho biểu tượng hiện ra,
+   bấm F8, **Thêm nút**, gán phím F, kéo đè đúng lên biểu tượng rồi gạt công tắc **chụp mẫu**. Nên chụp thêm một mẫu ở chỗ nền khác.
+   Khi bấm F, app xem biểu tượng nào đang hiện thì chạm nút đó, không thấy cái nào thì chạm nút Nhặt.
+8. **Lái xe:** bấm **Nút lái xe** ở màn cài nút để đặt nút. Có sẵn W A S D, Space phanh, Shift tăng tốc, F xuống xe, H còi. Lúc chơi bấm F7 để đổi giữa đi bộ và lái xe.
+   Chụp mẫu nút "Xuống xe" thì app tự đổi khi lên, xuống xe.
+9. **Nhìn quanh:** giữ chuột giữa rồi rê chuột để nhìn quanh mà không đổi hướng chạy. Đặt nút **Nhìn quanh** đúng lên hình con mắt.
 
 Phóng to, thu nhỏ hay toàn màn hình thì các nút tự to nhỏ và nằm đúng chỗ theo hình game, chỉ cần cài một lần.
 Để thoát toàn màn hình khi đang chơi: bấm F8, đưa chuột sát mép phải rồi bấm nút **Toàn màn hình**.
@@ -100,6 +112,8 @@ Muốn nhanh nữa: dùng cáp USB thay cho Wi-Fi và chọn 1920 px (khoảng 1
 | Xem được nhưng chuột không ăn (Xiaomi) | Bật "Gỡ lỗi USB (Cài đặt bảo mật)" rồi khởi động lại máy |
 | Không có tiếng | Trong Cài đặt nhanh của máy, bật "Quyền truy cập micrô", rồi chiếu lại |
 | Chỉ thấy thanh trạng thái, phần còn lại đen (app phim, ngân hàng) | Ứng dụng đó cấm quay/chiếu màn hình, Android tự bôi đen. App sẽ hiện thông báo ngay trên cửa sổ chiếu. Mở ứng dụng khác thì chiếu bình thường |
+| Đang 120 fps tụt xuống 60 một lúc rồi lên lại (Xiaomi) | Vỏ máy khoảng 45 độ là HyperOS ép màn hình về 60 Hz. Bật **Giữ 120 Hz khi nóng, cả khi không chiếu** ở thẻ của máy. Phần này chạy ngay trên máy nên rút cáp vẫn giữ; máy khởi động lại thì nối với app một lần để bật lại. Máy sẽ nóng hơn; app chỉ bỏ giới hạn tần số màn hình, các lớp bảo vệ nhiệt khác của máy vẫn chạy. Muốn mát hơn: chọn 1920 px, tắt màn hình máy, tháo ốp, để quạt |
+| Muốn xem hình chiếu được bao nhiêu FPS | Số ở góc trên trái hình là số khung hình laptop vẽ mỗi giây. Hình đứng yên thì số thấp là bình thường. Ẩn, hiện bằng nút đồng hồ trên thanh dọc |
 | Lỗi khác | Xem `logs\app.log`, `logs\s25ultra.log`, `logs\xiaomipad.log` |
 
 Bản dòng lệnh cũ cho S25 Ultra vẫn dùng được: `python s25_mirror.py --help`.

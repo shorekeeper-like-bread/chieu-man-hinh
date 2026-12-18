@@ -12,9 +12,11 @@ P={"R5CFAKE":probe("R5CFAKE","samsung","SM-S938B","",("1440x3120","1080x2340"),4
 CUR={"R5CFAKE":"1080x2340","192.168.1.50:5555":"1080x2340","XMPAD":"3200x2136"}
 class FakeAdb(core.Adb):
     state={}
+    held=[]
     def run(self,*a,serial=None,timeout=15):
         if a[0]=="devices": return 0,"List of devices attached\n"+"\n".join(f"{s} {st} usb:1" for s,st in self.state.items())
         if a[0]=="shell":
+            if a[1] in (me.HOLD_ON,me.HOLD_OFF): self.held.append((serial,a[1]==me.HOLD_ON))
             if "ip -f" in a[1]: return 0,"inet 192.168.1.50/24 brd"
             return (0,P[serial]) if "getprop" in a[1] and serial in self.state else (0,"")
         if a[0]=="connect":

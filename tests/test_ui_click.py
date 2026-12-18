@@ -15,6 +15,8 @@ pump(lambda:e.adb and s.links)
 click(c.primary); print("Ket noi:",pump(lambda:s.state==me.READY), "| chua chieu:", s.proc is None)
 click(c.primary); print("Chieu:",pump(lambda:s.state==me.MIRRORING)); pump(t=1)
 b=app.bars["s25ultra"]
+r=win.client_rect(s.hwnd); q=win.frame_rect(b.badge.hwnd); print("FPS:",pump(lambda:b.badge.text=="118 FPS",3),"| trong hinh:",r.x<=q.x and r.y<=q.y and q.right<r.right, "| khong ghi nhat ky:", "fps (" not in open(me.LOG_DIR/"s25ultra.log",encoding="utf-8").read())
+old=s.proc.pid; click(b.fps); pump(t=.3); print("tat FPS:",not b.badge.winfo_viewable() and not s.cfg["fps"],"| hinh khong mo lai:",s.proc.pid==old); click(b.fps); pump(t=.5); print("bat FPS:",bool(b.badge.winfo_viewable()))
 click(c.slider,c.slider.winfo_width()//4); print("keo am luong the:",s.cfg["volume"]); pump(t=.5); print("  Windows:",win.get_process_volume(s.proc.pid), "| thanh:",b.percent["text"])
 click(b.slider,None,20); print("thanh ben:",s.cfg["volume"],"| the:",c.percent["text"])
 b.slider.event_generate("<MouseWheel>",delta=-120); pump(t=.2); print("lan chuot:",s.cfg["volume"])

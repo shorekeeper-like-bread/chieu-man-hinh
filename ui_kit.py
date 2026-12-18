@@ -25,7 +25,7 @@ LIGHT = {
 C = dict(DARK)
 ICON = {
     "volume": "", "mute": "", "back": "", "home": "", "recent": "",
-    "game": "", "rotate": "", "dark": "", "full": "", "close": "",
+    "fps": "\uEC4A", "game": "", "rotate": "", "dark": "", "full": "", "close": "",
 }
 _scale = 1.0
 _discs: dict = {}

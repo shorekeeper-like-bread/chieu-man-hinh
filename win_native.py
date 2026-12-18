@@ -37,6 +37,22 @@ for _name in ("IsWindow", "IsWindowVisible", "IsIconic", "SetForegroundWindow"):
     getattr(user32, _name).argtypes = [wintypes.HWND]
 for _name in ("GetClientRect", "GetWindowRect"):
     getattr(user32, _name).argtypes = [wintypes.HWND, POINTER(wintypes.RECT)]
+user32.GetDC.argtypes = [wintypes.HWND]
+user32.GetDC.restype = c_void_p
+user32.ReleaseDC.argtypes = [wintypes.HWND, c_void_p]
+gdi32 = ctypes.WinDLL("gdi32")
+gdi32.CreateCompatibleDC.argtypes = [c_void_p]
+gdi32.CreateCompatibleDC.restype = c_void_p
+gdi32.CreateCompatibleBitmap.argtypes = [c_void_p, c_int, c_int]
+gdi32.CreateCompatibleBitmap.restype = c_void_p
+gdi32.SelectObject.argtypes = [c_void_p, c_void_p]
+gdi32.SelectObject.restype = c_void_p
+gdi32.SetStretchBltMode.argtypes = [c_void_p, c_int]
+gdi32.StretchBlt.argtypes = [c_void_p, c_int, c_int, c_int, c_int, c_void_p, c_int, c_int, c_int, c_int, wintypes.DWORD]
+user32.PrintWindow.argtypes = [wintypes.HWND, c_void_p, wintypes.UINT]
+gdi32.GetDIBits.argtypes = [c_void_p, c_void_p, wintypes.UINT, wintypes.UINT, c_void_p, c_void_p, wintypes.UINT]
+gdi32.DeleteObject.argtypes = [c_void_p]
+gdi32.DeleteDC.argtypes = [c_void_p]
 user32.ClientToScreen.argtypes = [wintypes.HWND, POINTER(wintypes.POINT)]
 dwmapi.DwmGetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD, c_void_p, wintypes.DWORD]
 dwmapi.DwmSetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD, c_void_p, wintypes.DWORD]
@@ -166,6 +182,37 @@ def cursor_pos() -> tuple:
     return p.x, p.y
 
 
+def grab(x: int, y: int, w: int, h: int, size: tuple = None, hwnd: int = None) -> bytes:
+    """Chụp một ô nhỏ trên màn hình laptop -> điểm ảnh BGRX, từng hàng từ trên xuống.
+
+    size: thu về cỡ này. hwnd: chụp riêng cửa sổ đó dù có lớp khác che (chậm hơn), x y tính từ góc vùng hình của nó."""
+    screen = src = user32.GetDC(None)
+    if hwnd:
+        full = client_rect(hwnd)
+        src = gdi32.CreateCompatibleDC(screen)
+        page = gdi32.CreateCompatibleBitmap(screen, full.w, full.h)
+        page_old = gdi32.SelectObject(src, page)
+        user32.PrintWindow(hwnd, src, 3)  # CLIENTONLY | RENDERFULLCONTENT
+    cw, ch, w, h = w, h, *(size or (w, h))
+    dc = gdi32.CreateCompatibleDC(screen)
+    bmp = gdi32.CreateCompatibleBitmap(screen, w, h)
+    old = gdi32.SelectObject(dc, bmp)
+    gdi32.SetStretchBltMode(dc, 4)  # HALFTONE: lấy trung bình khi thu nhỏ
+    gdi32.StretchBlt(dc, 0, 0, w, h, src, x, y, cw, ch, 0x00CC0020)  # SRCCOPY
+    gdi32.SelectObject(dc, old)
+    if hwnd:
+        gdi32.SelectObject(src, page_old)
+        gdi32.DeleteObject(page)
+        gdi32.DeleteDC(src)
+    info = (c_uint32 * 10)(40, w, -h & 0xFFFFFFFF, 1 | 32 << 16)  # BITMAPINFOHEADER, 32 bit, hàng đầu ở trên
+    out = ctypes.create_string_buffer(w * h * 4)
+    gdi32.GetDIBits(dc, bmp, 0, h, out, info, 0)
+    gdi32.DeleteObject(bmp)
+    gdi32.DeleteDC(dc)
+    user32.ReleaseDC(None, screen)
+    return out.raw
+
+
 def foreground_window() -> int:
     return user32.GetForegroundWindow() or 0
 
@@ -184,6 +231,12 @@ def no_ime(hwnd: int) -> None:
 
 def close_window(hwnd: int) -> None:
     user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE
+
+
+def click_through(hwnd: int) -> None:
+    """Cửa sổ chỉ để nhìn: chuột đi xuyên qua, không nhận tiêu điểm."""
+    style = user32.GetWindowLongPtrW(hwnd, -20)
+    user32.SetWindowLongPtrW(hwnd, -20, style | 0x08000000 | 0x00080000 | 0x00000080 | 0x00000020)  # + LAYERED, TRANSPARENT
 
 
 def make_tool_window(hwnd: int) -> None:

@@ -20,7 +20,10 @@ tk.Label(r,text=f"{cw}x{ch}",fg="white",bg="#35506b",font=("Segoe UI",20)).pack(
 r.bind_all("<KeyPress>",lambda e:print("KEY",e.keysym,e.state,flush=True))
 winsound.PlaySound(os.path.join(os.path.dirname(os.path.abspath(__file__)),"out","sil.wav"),winsound.SND_FILENAME|winsound.SND_ASYNC|winsound.SND_LOOP)
 FLAG=os.path.join(os.path.dirname(os.path.abspath(__file__)),"out","rotate")
+k32=ctypes.WinDLL("kernel32"); k32.OpenProcess.restype=ctypes.c_void_p
+PARENT=ctypes.c_void_p(k32.OpenProcess(0x100000,False,os.getppid()))
 def poll():
+    if k32.WaitForSingleObject(PARENT,0)!=0x102: os._exit(0)  # test đã chết: không ở lại nuốt tín hiệu của lần chạy sau
     # Giống resize_for_content của scrcpy: giữ góc trên trái, đổi cạnh, giới hạn theo vùng làm việc trừ 96 px
     global cw,ch
     if os.path.exists(FLAG):
@@ -31,6 +34,8 @@ def poll():
         else: tw=nw*th//nh
         cw,ch=nw,nh; r.geometry(f"{tw}x{th}")
     if os.path.exists(FLAG+"_full"): os.remove(FLAG+"_full"); r.attributes("-fullscreen",not r.attributes("-fullscreen"))
+    poll.n=getattr(poll,"n",0)+1
+    if "print-fps" in a and poll.n%20==5: print("INFO: 118 fps (+2 frames skipped)",flush=True)
     r.after(50,poll)
 if "fullscreen" in a: r.attributes("-fullscreen",True)
 poll(); r.mainloop()

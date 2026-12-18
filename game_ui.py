@@ -2,6 +2,7 @@
 game_ui.py - Nút "Chơi game" trên thanh điều khiển: bật thì hiện màn cài nút, bấm Chơi thì phím và chuột thành cú chạm.
 
   Setup     lớp phủ mờ trên cửa sổ chiếu để kéo nút, gán phím; khi chơi nó gần như trong suốt và nhận phím/chuột
+  Marks     chữ nhỏ ghi phím cạnh từng nút trong lúc chơi, chuột đi xuyên qua
   Panel     hộp lệnh nhỏ ở mép trên cửa sổ chiếu
   GameMode  nối hai thứ trên với game_keys; mỗi ứng dụng trên mỗi máy nhớ một bố cục riêng
 
@@ -10,6 +11,7 @@ Tắt chế độ này thì không có gì của nó chạy trên máy hay trên
 from __future__ import annotations
 
 import copy
+import re
 import threading
 import time
 import tkinter as tk
@@ -30,11 +32,22 @@ HINTS = {
             "Lăn chuột trên cần WASD để chỉnh cỡ.\n"
             "Game có thể khoá tài khoản khi phát hiện phím chuột, nên thử bằng tài khoản phụ.",
     "wait": "Bấm phím muốn gán cho nút này. Muốn gán chuột thì bấm chuột ngay trên nút. Esc để thôi.",
-    "reserved": "Phím này app đang dùng riêng (WASD, Ctrl, Alt, Esc, F8, F10, phím - và =). Chọn phím khác.",
+    "reserved": "Phím này app đang dùng riêng (WASD, Ctrl, Alt, Esc, F7, F8, F10, phím - và =). Chọn phím khác.",
     "play": "F8 hoặc Esc: quay lại cài nút",
     "play_look": "F8 hoặc Esc: quay lại cài nút.   Ctrl: khoá chuột để xoay góc nhìn, bấm lần nữa để hiện con trỏ.\n"
-                 "Phím - và =: giảm, tăng độ nhạy chuột.",
+                 "Phím - và =: giảm, tăng độ nhạy chuột. Bấm lúc đang ngắm thì chỉ đổi độ nhạy khi ngắm.",
+    "zoom": "Đặt nút này đúng lên nút “Điều chỉnh” hiện ra khi bật ống ngắm 6x, 8x trong PUBG.\n"
+            "Khi ngắm, lăn chuột lên là phóng to, lăn xuống là thu nhỏ.",
     "sens": "Độ nhạy chuột: {sens}",
+    "aim": "Độ nhạy khi ngắm: {aim}",
+    "car": "Nút dùng khi lái xe, thay cho nút cùng phím lúc đi bộ. Kéo về đúng chỗ, bấm × để xoá.\n"
+           "Khi chơi bấm F7 để đổi. Muốn app tự đổi: ngồi trên xe, chọn nút “Xuống xe” rồi chụp mẫu.\n"
+           "Game đặt lái bằng cần tròn thì xoá bốn nút W A S D ở đây.",
+    "shot": "Đã chụp {shots} mẫu. Chụp thêm ở chỗ nền khác (sáng, tối) thì nhận đúng hơn.",
+    "flat": "Chưa thấy biểu tượng nào ở đây. Vào game cho nút đó hiện ra, kéo nút này đè đúng lên rồi gạt lại công tắc.",
+    "moved": "Nút vừa dời chỗ nên mẫu cũ đã bỏ. Khi biểu tượng đang hiện, gạt lại công tắc để chụp mẫu mới.",
+    "ride": "Đang dùng nút lái xe. F7 để đổi lại.",
+    "walk": "Đang dùng nút đi bộ.",
 }
 
 
@@ -45,6 +58,7 @@ class Setup(tk.Toplevel):
         self.withdraw()
         self.overrideredirect(True)
         self.game, self.rect, self.picked, self.waiting, self.drag = game, None, None, False, None
+        self.taken = None
         self.cv = cv = tk.Canvas(self, bg="#000000", highlightthickness=0, bd=0)
         cv.pack(fill="both", expand=True)
         cv.bind("<Button-1>", self._press)
@@ -74,14 +88,14 @@ class Setup(tk.Toplevel):
         if self.game.state != "edit" or not self.rect:
             return
         r = self.r
-        for item in sorted(self.game.layout, key=lambda i: ("look", "move", "tap").index(i["type"])):
+        for item in sorted(self.game.page(), key=lambda i: ("look", "move", "zoom", "tap").index(i["type"])):
             x, y = item["x"] * self.rect.w, item["y"] * self.rect.h
             on = item is self.picked
             edge = NIGHT["warn"] if on else NIGHT["accent"]
             if item["type"] == "look":
                 w, h = gk.LOOK_RANGE[0] * self.rect.w, gk.LOOK_RANGE[1] * self.rect.h
                 cv.create_rectangle(x - w, y - h, x + w, y + h, outline=edge, dash=(6, 5), width=px(2))
-                self._disc(x, y, r, edge, f"Xoay\n{item['sens']}")
+                self._disc(x, y, r, edge, f"Xoay\n{gk.sens_text(item['sens'])}")
             elif item["type"] == "move":
                 far = item["r"] * self.rect.w
                 cv.create_oval(x - far, y - far, x + far, y + far, outline=edge, width=px(2))
@@ -89,14 +103,19 @@ class Setup(tk.Toplevel):
                     cv.create_text(x + dx * far * .72, y + dy * far * .72, text=name, fill="#FFFFFF",
                                    font=self._font(11, "bold"))
                 cv.create_image(x, y, image=ui.disc(px(14), edge))
+            elif item["type"] == "zoom":
+                self._disc(x, y, r, edge, "Lăn chuột")
+                cv.create_text(x, y + r * 1.36, text="Phóng to ống ngắm", fill="#FFFFFF", font=self._font(9))
             else:
                 self._disc(x, y, r, edge, "?" if on and self.waiting or not item.get("vk") else gk.key_name(item["vk"]))
                 name = item.get("name") or ""
                 if gk.is_menu(item) and self.game._item("look"):
                     name = f"{name} (hiện chuột)".strip()
+                if item.get("icon"):
+                    name = f"{name} (nhận bằng hình)".strip()
                 if name:
                     cv.create_text(x, y + r * 1.36, text=name, fill="#FFFFFF", font=self._font(9))
-            if on:
+            if on and item["type"] != "zoom":
                 bx, by = self._badge(item)
                 cv.create_image(bx, by, image=ui.disc(round(r * .88), NIGHT["error"]))
                 cv.create_text(bx, by, text=ui.ICON["close"], fill="#000000",
@@ -115,7 +134,7 @@ class Setup(tk.Toplevel):
     # ---- chuột, phím khi cài nút
     def _hit(self, e):
         best = None
-        for item in self.game.layout:
+        for item in self.game.page():
             reach = item["r"] * self.rect.w if item["type"] == "move" else self.r
             far = ((e.x - item["x"] * self.rect.w) ** 2 + (e.y - item["y"] * self.rect.h) ** 2) ** .5
             if far <= reach and (not best or (item["type"] != "tap", far) < best[0]):
@@ -126,7 +145,7 @@ class Setup(tk.Toplevel):
         self.game.focus()
         if self.game.state != "edit":
             return
-        if self.picked:
+        if self.picked and self.picked["type"] != "zoom":
             bx, by = self._badge(self.picked)
             if (e.x - bx) ** 2 + (e.y - by) ** 2 <= (self.r * .52) ** 2:
                 return self.game.remove(self.picked)
@@ -145,6 +164,8 @@ class Setup(tk.Toplevel):
             self.drag[5] = True
             item["x"] = round(max(0.0, min(1.0, (e.x - ox) / self.rect.w)), 4)
             item["y"] = round(max(0.0, min(1.0, (e.y - oy) / self.rect.h)), 4)
+            if item["type"] == "look":
+                gk.tidy_look(item)
             self.draw()
 
     def _release(self, e):
@@ -154,6 +175,11 @@ class Setup(tk.Toplevel):
         self.drag = None
         if moved:
             self.game.changed()
+            if item.pop("icon", None):
+                self.game.unshare(item)
+                self.game.save()
+                self.draw()
+                self.game.say("moved")
         elif item["type"] == "tap":
             self.select(item, True)
 
@@ -162,6 +188,9 @@ class Setup(tk.Toplevel):
             self.assign(vk)
 
     def _wheel(self, e):
+        player = self.game.player
+        if player:
+            return player.wheel.append(e.delta / 120)
         item = self._hit(e) if self.game.state == "edit" else None
         step = 1 if e.delta > 0 else -1
         if item and item["type"] == "move":
@@ -186,18 +215,114 @@ class Setup(tk.Toplevel):
 
     def select(self, item, waiting=False):
         self.picked, self.waiting = item, waiting
-        self.game.say("wait" if waiting else "edit")
+        self.game.say("wait" if waiting else "zoom" if item and item["type"] == "zoom" else "edit")
         self.draw()
 
     def assign(self, vk):
-        if vk in gk.RESERVED or vk not in gk.VK_NAMES and gk.key_name(vk).startswith("Phím"):
+        if not gk.allowed(vk, self.picked) or vk not in gk.VK_NAMES and gk.key_name(vk).startswith("Phím"):
             return self.game.say("reserved")
-        for other in self.game.layout:
-            if other is not self.picked and other.get("vk") == vk:
-                other["vk"] = 0  # mỗi phím chỉ thuộc một nút
+        self.taken = None
+        for other in self.game.page():
+            if other is not self.picked and other.get("vk") == vk and not other.get("icon") and not self.picked.get("icon"):
+                other["vk"] = 0  # mỗi phím chỉ thuộc một nút, trừ nút nhận bằng hình
+                self.taken = self.picked, other, vk  # nếu sau đó nút này được chụp mẫu thì trả phím lại để dùng chung
         self.picked["vk"] = vk
         self.game.changed()
         self.select(None)
+
+
+class Marks(tk.Toplevel):
+    KEY = "#010101"  # màu này thành trong suốt
+
+    def __init__(self, game: "GameMode", parent):
+        super().__init__(parent, bg=self.KEY)
+        self.withdraw()
+        self.overrideredirect(True)
+        self.attributes("-transparentcolor", self.KEY, "-alpha", .7)
+        self.game = game
+        self.cv = tk.Canvas(self, bg=self.KEY, highlightthickness=0, bd=0)
+        self.cv.pack(fill="both", expand=True)
+        self.update_idletasks()
+        self.hwnd = win.root_hwnd(self.winfo_id())
+
+    def draw(self):
+        cv, player, rect = self.cv, self.game.player, self.game.setup.rect
+        cv.delete("all")
+        if not player:
+            return
+        self.geometry(f"{rect.w}x{rect.h}+{rect.x}+{rect.y}")
+        off = self.game.setup.r * 1.3
+        # chỗ chữ không được đè: ô app soi để nhận biểu tượng, và chữ đã đặt trước
+        self.busy = [(x, y, x + w, y + h) for x, y, w, h in
+                     (gk.icon_box(i, win.Rect(0, 0, rect.w, rect.h)) for i in player.taps if i.get("icon"))]
+        for vk, group in player.keys.items():
+            for finger in group:
+                item = player.taps[finger - player.FIRST_TAP]
+                x, y = item["x"] * rect.w, item["y"] * rect.h
+                self._label([(x, y + off), (x, y - off)], gk.key_name(vk))
+        if player.move_on:
+            far = player.move["r"] * rect.w
+            for name, dx, dy in (("W", 0, -1), ("A", -1, 0), ("S", 0, 1), ("D", 1, 0)):
+                self._label([(player.move["x"] * rect.w + dx * far, player.move["y"] * rect.h + dy * far)], name)
+
+    def _label(self, spots, text):
+        """Ghi chữ ở chỗ trống đầu tiên trong spots; không chỗ nào trống thì lấy chỗ đầu."""
+        cv, rect = self.cv, self.game.setup.rect
+        t = cv.create_text(0, 0, text=text, fill="#FFFFFF", font=self.game.setup._font(8, "bold"))
+        x0, y0, x1, y1 = cv.bbox(t)
+        w, h = (x1 - x0) / 2 + px(4), (y1 - y0) / 2 + px(1)
+        boxes = []
+        for x, y in spots:
+            x = min(max(x, w + 1), rect.w - w - 1)  # nút sát mép: đẩy chữ vào trong
+            boxes.append((x - w, y - h, x + w, y + h))
+        free = [b for b in boxes if b[1] > 0 and b[3] < rect.h and
+                not any(b[0] < o[2] and o[0] < b[2] and b[1] < o[3] and o[1] < b[3] for o in self.busy)]
+        box = (free or boxes)[0]
+        self.busy.append(box)
+        cv.coords(t, (box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
+        cv.tag_lower(cv.create_rectangle(*box, fill=NIGHT["well"], outline=NIGHT["accent"]), t)
+
+
+class SensRow(tk.Frame):
+    """Một dòng độ nhạy: thanh trượt, nút − / + và ô gõ số. kind: "sens" hoặc "aim" (lúc ngắm)."""
+
+    def __init__(self, panel, box, title, kind):
+        super().__init__(box, bg=C["card"])
+        self.panel, self.game, self.kind, self.shown = panel, panel.game, kind, ""
+        tk.Label(self, text=title, bg=C["card"], fg=C["ink"], font=ui.font(10), width=17, anchor="w").pack(side="left")
+        self.slider = ui.Slider(self, px(270), lambda v: self.game.set_sens(max(gk.SENS_MIN, 2 * v), kind), wheel=True,
+                                focusable=False)
+        self.slider.pack(side="left", padx=px(8))
+        add = lambda step: lambda *e: panel._run(lambda: self.game.add_sens(step, kind))
+        panel._button("−", lambda: self.game.add_sens(-1, kind), parent=self, width=px(36))
+        edge = tk.Frame(self, bg=C["line"], padx=1, pady=1)
+        edge.pack(side="left", padx=(0, px(8)))
+        digits = self.register(lambda s: bool(re.fullmatch(r"[0-9]{0,3}([.,][0-9]?)?", s)))
+        self.number = n = tk.Entry(edge, bg=C["well"], fg=C["ink"], insertbackground=C["ink"], relief="flat", width=4,
+                                   justify="center", font=ui.font(11, "bold"), bd=px(5), validate="key",
+                                   validatecommand=(digits, "%P"))
+        n.pack()
+        panel._button("+", lambda: self.game.add_sens(1, kind), parent=self, width=px(36))
+        n.bind("<Button-1>", self._type)
+        n.bind("<FocusIn>", lambda e: (edge.configure(bg=C["accent"]), n.after_idle(n.select_range, 0, "end")))
+        n.bind("<FocusOut>", lambda e: (edge.configure(bg=C["line"]), panel.commit()))
+        n.bind("<Return>", lambda e: self.game.focus())
+        n.bind("<Escape>", lambda e: (n.delete(0, "end"), self.game.focus()))  # ô trống: trả về số cũ
+        n.bind("<Up>", add(1))
+        n.bind("<Down>", add(-1))
+
+    def _type(self, _):
+        """Hộp lệnh không tự nhận bàn phím, bấm vào ô số thì phải lấy."""
+        if win.foreground_window() != self.panel.hwnd:
+            win.user32.SetForegroundWindow(self.panel.hwnd)
+            self.number.focus_force()
+
+    def show(self, sens):
+        self.slider.set(min(100, round(sens / 2)))
+        self.shown = gk.sens_text(sens)
+        if self.number.get() != self.shown:
+            self.number.delete(0, "end")
+            self.number.insert(0, self.shown)
 
 
 class Panel(tk.Toplevel):
@@ -214,28 +339,21 @@ class Panel(tk.Toplevel):
         self.move = self._button("Thêm cần WASD", lambda: game.toggle_item("move"))
         self.look = self._button("Thêm xoay bằng chuột", lambda: game.toggle_item("look"))
         self._button("Tắt", game.turn_off)
-        self.sens = tk.Frame(box, bg=C["card"])
-        tk.Label(self.sens, text="Độ nhạy chuột", bg=C["card"], fg=C["ink"], font=ui.font(10)).pack(side="left")
-        self.slider = ui.Slider(self.sens, px(300), lambda v: game.set_sens(max(gk.SENS_MIN, 2 * v)), wheel=True, focusable=False)
-        self.slider.pack(side="left", padx=px(8))
-        self._button("−", lambda: game.add_sens(-1), parent=self.sens, width=px(36))
-        edge = tk.Frame(self.sens, bg=C["line"], padx=1, pady=1)
-        edge.pack(side="left", padx=(0, px(8)))
-        digits = self.register(lambda s: s == "" or s.isascii() and s.isdigit() and len(s) <= 3)
-        self.number = n = tk.Entry(edge, bg=C["well"], fg=C["ink"], insertbackground=C["ink"], relief="flat", width=4,
-                                   justify="center", font=ui.font(11, "bold"), bd=px(5), validate="key",
-                                   validatecommand=(digits, "%P"))
-        n.pack()
-        self._button("+", lambda: game.add_sens(1), parent=self.sens, width=px(36))
-        n.bind("<Button-1>", self._type)
-        n.bind("<FocusIn>", lambda e: (edge.configure(bg=C["accent"]), n.after_idle(n.select_range, 0, "end")))
-        n.bind("<FocusOut>", lambda e: (edge.configure(bg=C["line"]), self.commit()))
-        n.bind("<Return>", lambda e: game.focus())
-        n.bind("<Escape>", lambda e: (n.delete(0, "end"), game.focus()))  # ô trống: trả về số cũ
-        n.bind("<Up>", lambda e: self._run(lambda: game.add_sens(1)))
-        n.bind("<Down>", lambda e: self._run(lambda: game.add_sens(-1)))
+        self.sens, self.aim = SensRow(self, box, "Độ nhạy chuột", "sens"), SensRow(self, box, "Độ nhạy khi ngắm", "aim")
+        self.slider, self.number = self.sens.slider, self.sens.number
         self.menu = ui.Toggle(box, "Bấm nút này thì tự hiện chuột, bấm lại thì khoá chuột", game.set_menu, px(440),
                               focusable=False)
+        self.icon = tk.Frame(box, bg=C["card"])
+        self.icon_on = ui.Toggle(self.icon, "Nút lúc hiện lúc không (mở cửa, lên xe): chụp mẫu để nhận ra", game.set_icon,
+                                 px(470), focusable=False)
+        self.icon_on.pack(side="left")
+        self.more = self._button("Chụp thêm mẫu", lambda: game.set_icon(True), parent=self.icon)
+        self.eye = ui.Toggle(box, "Giữ phím này rồi rê chuột để nhìn quanh (nút con mắt)", game.set_eye, px(440),
+                             focusable=False)
+        self.opts = tk.Frame(box, bg=C["card"])
+        self.car = self._button("Nút lái xe", game.flip_page, parent=self.opts)
+        self.marks = ui.Toggle(self.opts, "Hiện phím trên hình khi chơi", game.set_marks, px(260), focusable=False)
+        self.marks.pack(side="left", padx=px(8))
         self.text = tk.Label(box, bg=C["card"], fg=C["ink"], font=ui.font(10), justify="left", wraplength=px(600))
         self.text.pack(side="bottom", anchor="w")
         self.update_idletasks()
@@ -251,35 +369,41 @@ class Panel(tk.Toplevel):
         self.commit()  # số vừa gõ phải được nhận trước khi nút khác chạy
         command()
 
-    def _type(self, _):
-        """Hộp lệnh không tự nhận bàn phím, bấm vào ô số thì phải lấy."""
-        if win.foreground_window() != self.hwnd:
-            win.user32.SetForegroundWindow(self.hwnd)
-            self.number.focus_force()
-
     def commit(self):
-        """Nhận số đang gõ trong ô độ nhạy. Ô trống thì trả về số cũ."""
-        if not self.game.closed:
-            self.game.set_sens(int(self.number.get() or 0))
+        """Nhận số đang gõ trong hai ô độ nhạy. Ô trống thì trả về số cũ."""
+        typed = [(row.kind, row.number.get()) for row in (self.sens, self.aim) if row.number.get() != row.shown]
+        for kind, text in typed:
+            if not self.game.closed:
+                self.game.set_sens(float("0" + text.replace(",", ".")), kind)
 
-    def show(self, text, buttons, sens=None, menu=None):
+    def show(self, text, buttons, look=None, item=None):
+        """look: nút xoay, None nếu không dùng. item: nút đang chọn, để hiện các công tắc riêng của nó."""
         self.text.configure(text=text)
-        for part, on in ((self.row, buttons), (self.sens, buttons and sens is not None),
-                         (self.menu, buttons and menu is not None)):
+        item = item or {}
+        locks = buttons and bool(item) and bool(look)  # không có xoay bằng chuột thì không có khoá chuột
+        icon = bool(item.get("icon"))
+        for part, on in ((self.row, buttons), (self.sens, buttons and bool(look) and not item),
+                         (self.aim, buttons and bool(look) and not item),
+                         (self.opts, buttons and not item), (self.menu, locks), (self.icon, buttons and bool(item)),
+                         (self.eye, locks)):
             if on:
                 part.pack(side="top", anchor="w", pady=(0, px(8)))
             else:
                 part.pack_forget()
-        self.menu.set(bool(menu))
-        if sens is not None:
-            self.show_sens(sens)
+        self.menu.set(bool(item) and gk.is_menu(item))
+        self.icon_on.set(icon)
+        self.eye.set(bool(item.get("eye")))
+        self.marks.set(self.game.dev.cfg["marks"])
+        self.more.pack_forget()
+        if icon:
+            self.more.pack(side="left")
+        if look:
+            self.show_sens(look)
         self.update_idletasks()
 
-    def show_sens(self, sens):
-        self.slider.set(min(100, round(sens / 2)))
-        if self.number.get() != str(sens):
-            self.number.delete(0, "end")
-            self.number.insert(0, sens)
+    def show_sens(self, look):
+        for row in (self.sens, self.aim):
+            row.show(look.get(row.kind, look["sens"]))
 
 
 class GameMode:
@@ -289,7 +413,9 @@ class GameMode:
         self.engine, self.dev, self.on_off = engine, dev, on_off
         self.state = "open"  # open -> edit <-> play; failed
         self.package, self.size, self.layout = "", None, []
-        self.player = None
+        self.player = self.hwnd = None
+        self.car = False      # màn cài nút đang mở trang nút lái xe
+        self.riding = False   # lúc chơi đang dùng nút lái xe
         self.free = True      # lần chơi đầu bắt đầu bằng con trỏ để bấm được sảnh game
         self.f8 = self.closed = False
         self.found = None     # kết quả mới từ luồng nền
@@ -298,7 +424,7 @@ class GameMode:
         self.asked, self.full = 0.0, False
         self.hide_hint = None
         self.link = gk.TouchLink(engine.tools, engine.adb, dev.link, lambda s: engine._log(f"game-{dev.key}", s))
-        self.setup, self.panel = Setup(self, parent), Panel(self, parent)
+        self.setup, self.marks, self.panel = Setup(self, parent), Marks(self, parent), Panel(self, parent)
         self.say("open")
         self._load_async(True)
 
@@ -339,12 +465,19 @@ class GameMode:
             saved = self.dev.cfg["games"].get(self.package)
             self.layout = copy.deepcopy(saved) if saved is not None else gk.default_layout(self.package)
             look = self._item("look")
+            if look:
+                gk.tidy_look(look)
             if look and saved is not None:
                 self.dev.cfg["sens"] = look["sens"]
             elif look:
                 look["sens"] = self.dev.cfg["sens"]
+            if "pubg" in self.package and not self._item("zoom"):
+                self.layout.append(dict(gk.ZOOM))  # bố cục lưu từ bản cũ
+                if not any(i.get("vk") == gk.EYE["vk"] for i in self.layout):
+                    self.layout.append(dict(gk.EYE))
+            self.car = self.riding = False
             for item in self.layout:
-                if item.get("vk") in gk.RESERVED:
+                if item.get("vk") and not gk.allowed(item["vk"], item):
                     item["vk"] = 0  # bố cục lưu từ bản cũ có thể dùng phím mà app vừa giữ riêng
             self.edit()
 
@@ -376,8 +509,11 @@ class GameMode:
         self.focus()
         self.player = p = gk.Player(self.link, self.layout, self.size, rect, self.setup.hwnd)
         p.free = self.free or not p.look
+        p.car = self.riding and any(i.get("car") for i in p.taps)
+        p._set_keys()
         p.start()
-        self.sens = p.look and p.look["sens"]
+        self.sens = p.look and (p.look["sens"], p.look.get("aim"))
+        self.marks.draw()
         self.say("play_look" if p.look else "play")
         self.hide_hint = self.setup.after(5000, self._hide_hint)
         self._load_async()  # nếu máy đã chuyển sang ứng dụng khác thì lấy bố cục của ứng dụng đó
@@ -387,7 +523,7 @@ class GameMode:
 
     def add_tap(self):
         if self.state == "edit":
-            item = {"type": "tap", "vk": 0, "x": .5, "y": .5, "name": ""}
+            item = {"type": "tap", "vk": 0, "x": .5, "y": .5, "name": "", **({"car": True} if self.car else {})}
             self.layout.append(item)
             self.focus()
             self.changed()
@@ -396,6 +532,7 @@ class GameMode:
     def toggle_item(self, kind):
         if self.state != "edit":
             return
+        self.car = False
         old = self._item(kind)
         if old:
             self.layout.remove(old)
@@ -406,6 +543,8 @@ class GameMode:
         self.setup.select(None)
 
     def remove(self, item):
+        if item["type"] == "zoom":  # không lăn chuột thì nút này không làm gì, nên không cần xoá
+            return
         self.layout.remove(item)
         self.setup.picked = None
         self.changed()
@@ -422,16 +561,73 @@ class GameMode:
         self.save()
         self.say("edit")
 
-    def set_sens(self, sens):
-        """Thanh trượt hoặc ô số ở màn cài nút. 0: giữ số cũ."""
+    def set_sens(self, sens, kind="sens"):
+        """Thanh trượt hoặc ô số ở màn cài nút. 0: giữ số cũ. kind="aim": số dùng khi đang ngắm."""
         look = self._item("look")
         if look and self.state == "edit":
-            sens = max(gk.SENS_MIN, min(gk.SENS_MAX, sens)) if sens else look["sens"]
-            if sens != look["sens"]:
-                look["sens"] = sens
+            old = look.get(kind, look["sens"])
+            sens = gk.tidy_sens(sens) if sens else old
+            if sens != old:
+                look[kind] = sens
                 self.save()
                 self.setup.draw()
-            self.panel.show_sens(sens)
+            self.panel.show_sens(look)
+
+    def page(self) -> list:
+        """Các nút của trang đang cài: đi bộ hoặc lái xe."""
+        return [i for i in self.layout if bool(i.get("car")) == self.car]
+
+    def flip_page(self):
+        if self.state == "edit":
+            self.car = not self.car
+            if self.car and not self.page():
+                self.layout += gk.car_layout()
+                self.save()
+            self.setup.select(None)
+
+    def set_marks(self, on):
+        self.dev.cfg["marks"] = on
+        self.engine.store.dirty = True
+        self.panel.marks.set(on)
+
+    def set_eye(self, on):
+        item = self.setup.picked
+        if self.state == "edit" and item:
+            item.pop("eye", None)
+            if on:
+                item["eye"] = True
+            self.save()
+            self.say(self.hint)
+
+    def set_icon(self, on):
+        """Chụp mẫu biểu tượng ngay dưới nút đang chọn, hoặc bỏ mẫu."""
+        item = self.setup.picked
+        if self.state != "edit" or not item:
+            return
+        if on:
+            client = win.client_rect(self.hwnd)
+            x, y, w, h = gk.icon_box(item, self.setup.rect)
+            size = gk.ICON_N, gk.ICON_N
+            shot = gk.icon_feature(win.grab(x - client.x, y - client.y, w, h, size, self.hwnd))  # lớp phủ không lọt vào
+            if gk.icon_strength(shot) < gk.ICON_MIN:
+                return self.say("flat")
+            gk.add_shot(item, shot)
+            mine, other, vk = self.setup.taken or (None, None, 0)
+            if mine is item and item["vk"] == vk and not other["vk"]:
+                other["vk"] = vk  # hai nút cùng phím, lúc chơi chọn theo hình
+            self.setup.taken = None
+        else:
+            item.pop("icon", None)
+            self.unshare(item)
+        self.save()
+        self.setup.waiting = self.setup.waiting or not item["vk"]
+        self.say("shot" if on else "wait" if self.setup.waiting else "edit")
+        self.setup.draw()
+
+    def unshare(self, item):
+        """Nút không còn mẫu thì không được chung phím với nút khác."""
+        if any(i is not item and i.get("vk") == item["vk"] and not i.get("icon") for i in self.page()):
+            item["vk"] = 0
 
     def set_menu(self, on):
         """Bật/tắt tự hiện chuột cho nút đang chọn."""
@@ -441,17 +637,18 @@ class GameMode:
             self.say(self.hint)
             self.setup.draw()
 
-    def add_sens(self, step):
+    def add_sens(self, step, kind="sens"):
         look = self._item("look")
         if look:
-            self.set_sens(max(gk.SENS_MIN, look["sens"] + step))
+            old = look.get(kind, look["sens"])
+            self.set_sens(gk.tidy_sens(old + (step if old + step >= 10 else step / 2)), kind)
 
     def _keep_sens(self) -> bool:
         """Người chơi vừa bấm phím chỉnh độ nhạy: lưu lại. Trả về True nếu có đổi."""
         look = self.player.look
-        if not look or look["sens"] == self.sens:
+        if not look or (look["sens"], look.get("aim")) == self.sens:
             return False
-        self.sens = look["sens"]
+        self.sens = look["sens"], look.get("aim")
         self.save()
         return True
 
@@ -471,13 +668,20 @@ class GameMode:
         p.move.configure_text("Bỏ cần WASD" if self._item("move") else "Thêm cần WASD")
         p.look.configure_text("Bỏ xoay bằng chuột" if self._item("look") else "Thêm xoay bằng chuột")
         look = self._item("look")
-        sens = look and look["sens"]
-        text = HINTS[hint].format(sens=sens)
+        picked = self.setup.picked
+        if hint == "edit" and self.car:
+            hint = "car"
+        text = HINTS[hint].format(sens=look and gk.sens_text(look["sens"]),
+                                  aim=look and gk.sens_text(look.get("aim", look["sens"])), shots=picked and picked.get("shots"))
+        p.car.configure_text("Nút đi bộ" if self.car else "Nút lái xe")
         menus = [gk.key_name(i["vk"]) for i in self.layout if i["type"] == "tap" and i.get("vk") and gk.is_menu(i)]
         if hint == "play_look" and menus:
             text += f"\nPhím {', '.join(menus)}: mở ra thì chuột tự hiện, bấm lại thì khoá chuột."
-        picked = self.setup.picked
-        p.show(text, self.state == "edit", sens, gk.is_menu(picked) if look and picked and picked["type"] == "tap" else None)
+        if hint == "play_look" and self._item("zoom"):
+            text += "\nLăn chuột: phóng to, thu nhỏ ống ngắm. Khi hiện con trỏ thì phóng to, thu nhỏ bản đồ."
+        if hint == "play_look" and any(i.get("car") for i in self.layout):
+            text += "\nF7: đổi giữa nút đi bộ và nút lái xe."
+        p.show(text, self.state == "edit", look, picked if picked and picked["type"] == "tap" else None)
 
     def _hide_hint(self):
         self.hide_hint, self.hint = None, None
@@ -501,6 +705,7 @@ class GameMode:
         if self.found:
             found, self.found = self.found, None
             self._apply(*found)
+        self.hwnd = hwnd
         client = win.client_rect(hwnd)
         self.shape = client[2:]
         rect = gk.fit(client, self.size)
@@ -513,6 +718,7 @@ class GameMode:
                 self.setup.draw()
             elif self.player:
                 self.player.rect = rect
+                self.marks.draw()
         if self.size and (rect != client or self.shape == win.monitor_rects(hwnd)[0][2:]):
             # Cửa sổ khác tỉ lệ với máy: hoặc máy vừa xoay, hoặc đang toàn màn hình. Khi toàn màn hình, máy xoay
             # thì cửa sổ vẫn y nguyên nên phải hỏi máy đều đặn.
@@ -531,8 +737,13 @@ class GameMode:
             cursor = "arrow" if self.player.free else "none"
             if self.setup.cv["cursor"] != cursor:
                 self.setup.cv.configure(cursor=cursor)
+            if self.player.car != self.riding:
+                self.riding = self.player.car
+                self.marks.draw()
+                self.say("ride" if self.riding else "walk")
+                self.hide_hint = self.setup.after(1500, self._hide_hint)
             if self._keep_sens():
-                self.say("sens")
+                self.say("aim" if self.player.aiming else "sens")
                 self.hide_hint = self.setup.after(1500, self._hide_hint)
         down = bool(win.user32.GetAsyncKeyState(gk.VK_F8) & 0x8000)
         if down and not self.f8 and self.state == "edit" and win.foreground_window() in (self.setup.hwnd, self.panel.hwnd, hwnd):
@@ -550,6 +761,14 @@ class GameMode:
             top = self.setup.hwnd
         else:
             self.setup.withdraw()
+        if self.state == "play" and self.dev.cfg["marks"]:
+            if not self.marks.winfo_viewable():
+                self.marks.deiconify()
+                win.click_through(self.marks.hwnd)
+            win.place_above(self.marks.hwnd, top, rect.x, rect.y)
+            top = self.marks.hwnd
+        else:
+            self.marks.withdraw()
         if self.hint:
             work = win.monitor_rects(hwnd)[1]
             w = self.panel.winfo_reqwidth()
@@ -574,6 +793,7 @@ class GameMode:
         if self.player:
             self._edit_quietly()
         self.setup.withdraw()
+        self.marks.withdraw()
         self.panel.withdraw()
 
     def close(self):
@@ -582,6 +802,7 @@ class GameMode:
         if self.hide_hint:
             self.setup.after_cancel(self.hide_hint)
         self.setup.destroy()
+        self.marks.destroy()
         self.panel.destroy()
         if not self.loading.is_set():
             threading.Thread(target=self.link.close, daemon=True).start()
